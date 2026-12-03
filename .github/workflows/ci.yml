@@ -1,10 +1,11 @@
 # Vérifications rapides à chaque push : interface (TypeScript + build) et moteur Rust (tests).
 name: CI
 
+# Sur main à chaque push, et sur les pull requests (évite de lancer deux fois
+# les mêmes vérifications et d'user les minutes GitHub Actions du dépôt privé).
 on:
   push:
-    branches: ["**"]
-    tags-ignore: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
