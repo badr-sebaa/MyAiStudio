@@ -24,6 +24,8 @@ type Filter = "upcoming" | "history" | "all";
 
 const PLATFORMS: Platform[] = ["youtube", "tiktok", "instagram"];
 const ACTIVE = new Set(["scheduled", "uploading", "processing"]);
+/** À venir : pas encore en ligne (y compris une vidéo déjà programmée chez YouTube). */
+const isUpcoming = (p: Post) => ACTIVE.has(p.status) || (p.status === "platform_scheduled" && p.scheduledAt > nowTs());
 const EDITABLE = new Set(["scheduled", "failed", "cancelled"]);
 
 const YT_CATEGORIES = [
@@ -257,7 +259,7 @@ function PostsPanel({ posts, onPublish }: { posts: Post[]; onPublish: () => void
 
   const groups = useMemo(() => {
     const list = posts
-      .filter((p) => (filter === "upcoming" ? ACTIVE.has(p.status) : filter === "history" ? !ACTIVE.has(p.status) : true))
+      .filter((p) => (filter === "upcoming" ? isUpcoming(p) : filter === "history" ? !isUpcoming(p) : true))
       .filter((p) => platform === "all" || p.platform === platform)
       .sort((a, b) => (filter === "upcoming" ? a.scheduledAt - b.scheduledAt : b.scheduledAt - a.scheduledAt));
     const out: { day: string; posts: Post[] }[] = [];
@@ -271,8 +273,8 @@ function PostsPanel({ posts, onPublish }: { posts: Post[]; onPublish: () => void
   }, [posts, filter, platform]);
 
   const counts = {
-    upcoming: posts.filter((p) => ACTIVE.has(p.status)).length,
-    history: posts.filter((p) => !ACTIVE.has(p.status)).length,
+    upcoming: posts.filter(isUpcoming).length,
+    history: posts.filter((p) => !isUpcoming(p)).length,
   };
 
   return (

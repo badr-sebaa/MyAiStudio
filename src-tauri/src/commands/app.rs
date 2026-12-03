@@ -293,11 +293,14 @@ pub async fn dashboard(state: St<'_>) -> AppResult<Dashboard> {
     let posts = models::list_posts(&state.db)?;
     let eleven = models::list_eleven(&state.db)?;
     let count = |st: &[&str]| projects.iter().filter(|p| st.contains(&p.status.as_str())).count();
-    let mut upcoming: Vec<Post> = posts.iter().filter(|p| p.status == "scheduled").cloned().collect();
+    // « À venir » : en attente chez MyIAStudio, ou déjà envoyée et programmée par YouTube.
+    let t = now();
+    let is_upcoming = |p: &Post| p.status == "scheduled" || (p.status == "platform_scheduled" && p.scheduled_at > t);
+    let mut upcoming: Vec<Post> = posts.iter().filter(|p| is_upcoming(p)).cloned().collect();
     upcoming.sort_by_key(|p| p.scheduled_at);
     upcoming.truncate(6);
     let mut recent_posts: Vec<Post> =
-        posts.iter().filter(|p| p.status != "scheduled" && p.updated_at > now() - 30 * 86_400).cloned().collect();
+        posts.iter().filter(|p| !is_upcoming(p) && p.updated_at > t - 30 * 86_400).cloned().collect();
     recent_posts.sort_by_key(|p| -p.updated_at);
     recent_posts.truncate(6);
     let usable: Vec<_> = eleven.iter().filter(|a| a.enabled && matches!(a.status.as_str(), "ok" | "unknown")).collect();
@@ -308,8 +311,11 @@ pub async fn dashboard(state: St<'_>) -> AppResult<Dashboard> {
         projects_done: count(&["done"]),
         projects_review: count(&["review"]),
         projects_error: count(&["error"]),
-        posts_scheduled: posts.iter().filter(|p| p.status == "scheduled").count(),
-        posts_published: posts.iter().filter(|p| matches!(p.status.as_str(), "published" | "platform_scheduled")).count(),
+        posts_scheduled: posts.iter().filter(|p| is_upcoming(p)).count(),
+        posts_published: posts
+            .iter()
+            .filter(|p| p.status == "published" || (p.status == "platform_scheduled" && p.scheduled_at <= t))
+            .count(),
         posts_failed: posts.iter().filter(|p| p.status == "failed").count(),
         upcoming_posts: upcoming,
         recent_posts,
