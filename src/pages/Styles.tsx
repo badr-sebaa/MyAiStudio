@@ -192,7 +192,7 @@ export default function Styles() {
                   const Icon = KIND_ICON[r.kind] ?? FileText;
                   return (
                     <div key={r.id} className="flex gap-3 rounded-xl border border-line bg-bg/50 p-3">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-panel-2 text-accent">
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/12 text-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.1)]">
                         <Icon className="size-4" />
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col gap-2">

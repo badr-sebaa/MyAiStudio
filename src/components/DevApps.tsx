@@ -14,7 +14,7 @@ export const META_REDIRECT = "https://www.facebook.com/connect/login_success.htm
 function CopyLine({ value }: { value: string }) {
   const [done, setDone] = useState(false);
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2">
+    <div className="flex items-center gap-2 rounded-xl border border-line bg-bg px-3 py-2">
       <code className="flex-1 truncate font-mono text-xs text-ink selectable">{value}</code>
       <button
         type="button"

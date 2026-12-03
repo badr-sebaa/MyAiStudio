@@ -68,8 +68,8 @@ export default function Projects() {
           ]}
         />
         <div className="relative w-72">
-          <Search className="pointer-events-none absolute top-3 left-3 size-4 text-ink-3" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher..." className="pl-9" />
+          <Search className="pointer-events-none absolute top-3 left-3.5 size-4 text-ink-3" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher..." className="rounded-full pl-10" />
         </div>
       </div>
 

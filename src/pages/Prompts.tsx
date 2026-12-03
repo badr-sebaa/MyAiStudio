@@ -127,7 +127,7 @@ export default function Prompts() {
           <div className="flex flex-col gap-2">
             <p className="text-[13px] font-medium text-ink-2">Variables disponibles</p>
             {current.variables.map((v) => (
-              <button key={v} onClick={() => insert(v)} className="rounded-lg border border-line bg-bg/60 px-3 py-2 text-left transition hover:border-accent/50">
+              <button key={v} onClick={() => insert(v)} className="rounded-xl border border-line bg-bg/60 px-3 py-2 text-left transition hover:border-accent/50 hover:bg-white/5">
                 <code className="text-xs text-accent">{`{{${v}}}`}</code>
                 <span className="block text-xs text-ink-3">{VAR_HELP[v] ?? ""}</span>
               </button>

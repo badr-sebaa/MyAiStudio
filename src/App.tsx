@@ -10,7 +10,7 @@ import {
   Plus,
   Settings as SettingsIcon,
 } from "lucide-react";
-import { HashRouter, NavLink, Route, Routes } from "react-router";
+import { HashRouter, NavLink, Route, Routes, useLocation } from "react-router";
 import { Toaster, toast } from "./components/ui";
 import { isTauri } from "./lib/api";
 import { useEvent } from "./lib/hooks";
@@ -37,13 +37,26 @@ const NAV = [
   { to: "/settings", label: "Réglages", icon: SettingsIcon },
 ];
 
+/** Fond aurore animé, sous toute l'interface. */
+function Aurora() {
+  return (
+    <div className="aurora" aria-hidden="true">
+      <i />
+      <i />
+      <i />
+      <i />
+      <i />
+    </div>
+  );
+}
+
 function Sidebar() {
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-panel/60">
-      <div className="flex items-center gap-3 px-5 pt-5 pb-6">
-        <img src="/logo.svg" alt="" className="size-9" draggable={false} />
+    <aside className="glass m-3 mr-0 flex w-60 shrink-0 flex-col rounded-[26px]">
+      <div className="flex items-center gap-3 px-5 pt-5 pb-5">
+        <img src="/logo.svg" alt="" className="size-9 drop-shadow-[0_6px_14px_rgb(192_38_211/0.45)]" draggable={false} />
         <div>
-          <div className="text-[15px] font-bold tracking-tight">
+          <div className="font-display text-[15px] font-semibold tracking-tight">
             MyIA<span className="gradient-text">Studio</span>
           </div>
           <div className="text-[11px] text-ink-3">Création vidéo IA</div>
@@ -54,8 +67,8 @@ function Sidebar() {
           to="/new"
           className={({ isActive }) =>
             clsx(
-              "gradient-bg flex h-10 items-center justify-center gap-2 rounded-xl font-semibold text-white shadow-lg shadow-fuchsia-900/30 transition hover:brightness-110",
-              isActive && "ring-2 ring-fuchsia-300/40",
+              "btn-tinted glow flex h-10 items-center justify-center gap-2 rounded-full font-semibold transition duration-200 ease-spring active:scale-[0.97]",
+              isActive && "ring-2 ring-white/25",
             )
           }
         >
@@ -63,7 +76,7 @@ function Sidebar() {
           Nouvelle vidéo
         </NavLink>
       </div>
-      <nav className="mt-5 flex flex-1 flex-col gap-0.5 px-3">
+      <nav className="mt-4 flex flex-1 flex-col gap-1 px-3">
         {NAV.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -71,22 +84,47 @@ function Sidebar() {
             end={to === "/"}
             className={({ isActive }) =>
               clsx(
-                "flex h-9 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition",
-                isActive ? "bg-panel-2 text-ink" : "text-ink-2 hover:bg-panel-2/60 hover:text-ink",
+                "glow flex h-9 items-center gap-3 rounded-full px-3 text-[13px] font-medium transition duration-200",
+                isActive ? "pill-active text-ink" : "text-ink-2 hover:bg-white/6 hover:text-ink",
               )
             }
           >
-            <Icon className="size-4 shrink-0" />
-            {label}
+            {({ isActive }) => (
+              <>
+                <Icon className={clsx("size-4 shrink-0 transition-colors", isActive && "text-accent")} />
+                {label}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
       {!isTauri && (
-        <div className="m-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+        <div className="m-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">
           Aperçu navigateur : données de démonstration.
         </div>
       )}
     </aside>
+  );
+}
+
+/** Contenu de la page courante, avec une courte entrée en fondu à chaque navigation. */
+function Pages() {
+  const location = useLocation();
+  return (
+    <div key={location.pathname} className="mx-auto max-w-[1400px] animate-page px-8 py-7">
+      <Routes location={location}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/new" element={<NewVideo />} />
+        <Route path="/projects" element={<Projects />} />
+        <Route path="/projects/:id" element={<ProjectDetail />} />
+        <Route path="/publishing" element={<Publishing />} />
+        <Route path="/styles" element={<Styles />} />
+        <Route path="/prompts" element={<Prompts />} />
+        <Route path="/models" element={<Models />} />
+        <Route path="/voices" element={<Voices />} />
+        <Route path="/settings" element={<Settings />} />
+      </Routes>
+    </div>
   );
 }
 
@@ -105,23 +143,11 @@ function GlobalNotifications() {
 export default function App() {
   return (
     <HashRouter>
-      <div className="flex h-full">
+      <Aurora />
+      <div className="relative z-10 flex h-full">
         <Sidebar />
         <main className="min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[1400px] px-8 py-7">
-            <Routes>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/new" element={<NewVideo />} />
-              <Route path="/projects" element={<Projects />} />
-              <Route path="/projects/:id" element={<ProjectDetail />} />
-              <Route path="/publishing" element={<Publishing />} />
-              <Route path="/styles" element={<Styles />} />
-              <Route path="/prompts" element={<Prompts />} />
-              <Route path="/models" element={<Models />} />
-              <Route path="/voices" element={<Voices />} />
-              <Route path="/settings" element={<Settings />} />
-            </Routes>
-          </div>
+          <Pages />
         </main>
       </div>
       <GlobalNotifications />

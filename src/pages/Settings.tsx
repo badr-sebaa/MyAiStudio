@@ -135,7 +135,7 @@ export default function Settings() {
   };
 
   return (
-    <div className="pb-20">
+    <div>
       <PageHeader title="Réglages" subtitle="Valeurs par défaut des nouvelles vidéos et fonctionnement de l'application." />
 
       <div className="grid gap-6">
@@ -298,8 +298,9 @@ export default function Settings() {
         </Card>
       </div>
 
-      <div className="pointer-events-none fixed right-0 bottom-0 left-60 z-30 flex justify-end p-4">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-line bg-panel/95 px-4 py-2.5 shadow-2xl backdrop-blur">
+      {/* Barre d'enregistrement flottante, toujours visible en bas à droite. */}
+      <div className="pointer-events-none sticky bottom-4 z-30 mt-6 flex justify-end">
+        <div className="glass glass-float pointer-events-auto flex items-center gap-3 rounded-full py-2 pr-2 pl-5">
           <span className="text-[13px] text-ink-3">{dirty ? "Modifications non enregistrées" : "Tout est enregistré"}</span>
           <Button variant="primary" loading={saving} disabled={!dirty} onClick={save} icon={<Save className="size-4" />}>
             Enregistrer

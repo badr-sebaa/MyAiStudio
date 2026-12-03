@@ -282,8 +282,10 @@ export default function PublishDialog({
                   onClick={() => toggle(a.id)}
                   disabled={a.status === "expired"}
                   className={clsx(
-                    "flex items-center gap-2 rounded-xl border px-3 py-2 text-[13px] transition",
-                    selected.has(a.id) ? "border-accent/60 bg-accent/10 text-ink" : "border-line text-ink-3 hover:border-line-strong",
+                    "flex items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] transition duration-200 active:scale-[0.97]",
+                    selected.has(a.id)
+                      ? "border-accent/50 bg-accent/12 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]"
+                      : "border-line text-ink-3 hover:border-line-strong hover:text-ink",
                     a.status === "expired" && "cursor-not-allowed opacity-50",
                   )}
                   title={a.status === "expired" ? "Connexion expirée : reconnecte ce compte" : undefined}
