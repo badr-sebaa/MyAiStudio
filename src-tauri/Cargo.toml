@@ -1,0 +1,63 @@
+[package]
+name = "myiastudio"
+version = "0.1.0"
+description = "MyIAStudio — studio de création vidéo IA automatisée"
+authors = ["MyIAStudio"]
+edition = "2021"
+rust-version = "1.80"
+
+[lib]
+name = "myiastudio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-log = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+reqwest = { version = "0.12", default-features = false, features = [
+  "json",
+  "multipart",
+  "stream",
+  "charset",
+  "http2",
+  "rustls-tls",
+  "rustls-tls-native-roots",
+] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+base64 = "0.22"
+sha2 = "0.10"
+rand = "0.9"
+hex = "0.4"
+aes-gcm = "0.10"
+futures-util = "0.3"
+url = "2"
+flate2 = "1"
+log = "0.4"
+regex = "1"
+
+# Coffre-fort : sous Windows, la clé maître est rangée dans le Gestionnaire
+# d'identification. macOS / Linux : fichier local protégé (voir src/vault.rs).
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
