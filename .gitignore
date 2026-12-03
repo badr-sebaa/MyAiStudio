@@ -1,0 +1,22 @@
+# Dépendances & builds
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Binaire FFmpeg téléchargé par la CI (sidecar)
+src-tauri/binaries/
+
+# Logs / OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Éditeurs
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Secrets locaux éventuels
+.env
+.env.*

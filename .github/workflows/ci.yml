@@ -1,0 +1,46 @@
+# Vérifications rapides à chaque push : interface (TypeScript + build) et moteur Rust (tests).
+name: CI
+
+# Sur main à chaque push, et sur les pull requests (évite de lancer deux fois
+# les mêmes vérifications et d'user les minutes GitHub Actions du dépôt privé).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Interface + moteur
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dépendances système
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Interface (TypeScript + Vite)
+        run: |
+          npm ci
+          npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Tests du moteur
+        working-directory: src-tauri
+        run: cargo test --locked

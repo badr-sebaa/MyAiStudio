@@ -1,0 +1,446 @@
+// Composants d'interface réutilisables.
+
+import clsx from "clsx";
+import { Loader2, X } from "lucide-react";
+import {
+  useEffect,
+  useSyncExternalStore,
+  type ButtonHTMLAttributes,
+  type ComponentProps,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from "react";
+import { isTauri } from "../lib/api";
+import type { Tone } from "../lib/format";
+
+// ───────────────────────────── Boutons ─────────────────────────────
+
+type Variant = "primary" | "secondary" | "ghost" | "danger";
+
+const variants: Record<Variant, string> = {
+  primary: "gradient-bg text-white shadow-lg shadow-fuchsia-900/30 hover:brightness-110",
+  secondary: "bg-panel-2 text-ink border border-line hover:border-line-strong hover:bg-[#1e1e2e]",
+  ghost: "text-ink-2 hover:text-ink hover:bg-panel-2",
+  danger: "bg-bad/10 text-red-300 border border-bad/30 hover:bg-bad/20",
+};
+
+export function Button({
+  variant = "secondary",
+  size = "md",
+  loading,
+  icon,
+  className,
+  children,
+  disabled,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: Variant;
+  size?: "sm" | "md";
+  loading?: boolean;
+  icon?: ReactNode;
+}) {
+  return (
+    <button
+      {...rest}
+      disabled={disabled || loading}
+      className={clsx(
+        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition select-none whitespace-nowrap",
+        "disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-accent",
+        size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4",
+        variants[variant],
+        className,
+      )}
+    >
+      {loading ? <Loader2 className="size-4 animate-spin" /> : icon}
+      {children}
+    </button>
+  );
+}
+
+export function IconButton({
+  label,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button
+      {...rest}
+      title={label}
+      aria-label={label}
+      className={clsx(
+        "inline-flex size-8 items-center justify-center rounded-lg text-ink-2 transition hover:bg-panel-2 hover:text-ink",
+        "disabled:opacity-40 disabled:cursor-not-allowed",
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ───────────────────────────── Conteneurs ─────────────────────────────
+
+export function Card({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={clsx("rounded-2xl border border-line bg-panel", className)}>{children}</div>;
+}
+
+export function CardHeader({
+  title,
+  subtitle,
+  actions,
+  icon,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  icon?: ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+      <div className="flex min-w-0 items-start gap-3">
+        {icon && <div className="mt-0.5 text-accent">{icon}</div>}
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
+          {subtitle && <p className="mt-0.5 text-[13px] text-ink-3">{subtitle}</p>}
+        </div>
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-3xl text-ink-2">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+// ───────────────────────────── Formulaires ─────────────────────────────
+
+export function Field({
+  label,
+  hint,
+  children,
+  className,
+}: {
+  label: ReactNode;
+  hint?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <label className={clsx("flex flex-col gap-1.5", className)}>
+      <span className="text-[13px] font-medium text-ink-2">{label}</span>
+      {children}
+      {hint && <span className="text-xs leading-relaxed text-ink-3">{hint}</span>}
+    </label>
+  );
+}
+
+const inputBase =
+  "w-full rounded-lg border border-line bg-bg px-3 text-ink placeholder:text-ink-3 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/20 disabled:opacity-60";
+
+export function Input({ className, ...rest }: ComponentProps<"input">) {
+  return <input {...rest} className={clsx(inputBase, "h-10", className)} />;
+}
+
+export function Textarea({ className, ...rest }: ComponentProps<"textarea">) {
+  return <textarea {...rest} className={clsx(inputBase, "min-h-24 resize-y py-2 leading-relaxed", className)} />;
+}
+
+export function Select({
+  className,
+  options,
+  ...rest
+}: SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string; disabled?: boolean }[] }) {
+  return (
+    <select {...rest} className={clsx(inputBase, "h-10 cursor-pointer pr-8", className)}>
+      {options.map((o) => (
+        <option key={o.value} value={o.value} disabled={o.disabled}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  hint,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label?: ReactNode;
+  hint?: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <label className={clsx("flex cursor-pointer items-start gap-3", disabled && "cursor-not-allowed opacity-60")}>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={clsx(
+          "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition",
+          checked ? "bg-accent" : "bg-line-strong",
+        )}
+      >
+        <span
+          className={clsx(
+            "absolute top-0.5 size-4 rounded-full bg-white shadow transition",
+            checked ? "left-[18px]" : "left-0.5",
+          )}
+        />
+      </button>
+      {(label || hint) && (
+        <span className="flex flex-col">
+          {label && <span className="text-[13px] font-medium text-ink">{label}</span>}
+          {hint && <span className="text-xs text-ink-3">{hint}</span>}
+        </span>
+      )}
+    </label>
+  );
+}
+
+export function Slider({
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  format,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  min: number;
+  max: number;
+  step: number;
+  format?: (v: number) => string;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="h-1.5 w-full cursor-pointer accent-fuchsia-500"
+      />
+      <span className="w-14 text-right font-mono text-xs text-ink-2">{format ? format(value) : value}</span>
+    </div>
+  );
+}
+
+// ───────────────────────────── Indicateurs ─────────────────────────────
+
+const tones: Record<Tone, string> = {
+  neutral: "bg-line/60 text-ink-2 border-line-strong",
+  info: "bg-sky-500/10 text-sky-300 border-sky-500/30",
+  success: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
+  warning: "bg-amber-500/10 text-amber-300 border-amber-500/30",
+  danger: "bg-red-500/10 text-red-300 border-red-500/30",
+};
+
+export function Badge({ tone = "neutral", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={clsx(
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+        tones[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function Progress({ value, active, tone = "accent" }: { value: number; active?: boolean; tone?: "accent" | "bad" | "ok" }) {
+  return (
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
+      <div
+        className={clsx(
+          "h-full rounded-full transition-[width] duration-500",
+          tone === "accent" && "gradient-bg",
+          tone === "bad" && "bg-bad",
+          tone === "ok" && "bg-ok",
+          active && "progress-active",
+        )}
+        style={{ width: `${Math.max(2, Math.min(100, value * 100))}%` }}
+      />
+    </div>
+  );
+}
+
+export function Spinner({ className }: { className?: string }) {
+  return <Loader2 className={clsx("size-4 animate-spin text-ink-3", className)} />;
+}
+
+export function Empty({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
+      {icon && <div className="flex size-12 items-center justify-center rounded-2xl bg-panel-2 text-ink-3">{icon}</div>}
+      <div>
+        <p className="font-semibold text-ink">{title}</p>
+        {children && <div className="mx-auto mt-1 max-w-md text-[13px] text-ink-3">{children}</div>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function Notice({ tone = "info", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
+  return (
+    <div className={clsx("rounded-xl border px-4 py-3 text-[13px] leading-relaxed", tones[tone])}>
+      {title && <p className="mb-0.5 font-semibold">{title}</p>}
+      <div className="text-ink-2">{children}</div>
+    </div>
+  );
+}
+
+// ───────────────────────────── Fenêtres ─────────────────────────────
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  wide,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+  wide?: boolean;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        onMouseDown={(e) => e.stopPropagation()}
+        className={clsx(
+          "flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl",
+          wide ? "max-w-4xl" : "max-w-lg",
+        )}
+      >
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+          <h2 className="text-base font-semibold">{title}</h2>
+          <IconButton label="Fermer" onClick={onClose}>
+            <X className="size-4" />
+          </IconButton>
+        </div>
+        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Tabs<T extends string>({
+  value,
+  onChange,
+  tabs,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  tabs: { id: T; label: ReactNode }[];
+}) {
+  return (
+    <div className="inline-flex rounded-xl border border-line bg-panel p-1">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          onClick={() => onChange(t.id)}
+          className={clsx(
+            "rounded-lg px-3 py-1.5 text-[13px] font-medium transition",
+            value === t.id ? "bg-panel-2 text-ink shadow" : "text-ink-3 hover:text-ink",
+          )}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ───────────────────────────── Notifications ─────────────────────────────
+
+type Toast = { id: number; tone: Tone; text: string };
+let toasts: Toast[] = [];
+let seq = 0;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+export function toast(text: string, tone: Tone = "success") {
+  const id = ++seq;
+  toasts = [...toasts, { id, tone, text }];
+  emit();
+  setTimeout(() => {
+    toasts = toasts.filter((t) => t.id !== id);
+    emit();
+  }, tone === "danger" ? 9000 : 4500);
+}
+
+export function Toaster() {
+  const list = useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => toasts,
+  );
+  return (
+    <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
+      {list.map((t) => (
+        <div
+          key={t.id}
+          className={clsx(
+            "pointer-events-auto rounded-xl border bg-panel px-4 py-3 text-[13px] shadow-xl selectable",
+            t.tone === "danger" ? "border-bad/40" : t.tone === "warning" ? "border-warn/40" : "border-line-strong",
+          )}
+        >
+          <span
+            className={clsx(
+              "mr-2 inline-block size-2 rounded-full align-middle",
+              t.tone === "danger" ? "bg-bad" : t.tone === "warning" ? "bg-warn" : t.tone === "info" ? "bg-info" : "bg-ok",
+            )}
+          />
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Demande de confirmation (boîte de dialogue native). */
+export async function confirmAction(message: string, title = "MyIAStudio"): Promise<boolean> {
+  if (isTauri) {
+    const { confirm } = await import("@tauri-apps/plugin-dialog");
+    return confirm(message, { title, kind: "warning", okLabel: "Confirmer", cancelLabel: "Annuler" });
+  }
+  return window.confirm(message);
+}
