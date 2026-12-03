@@ -77,7 +77,7 @@ export default function NewVideo() {
   };
 
   return (
-    <div className="pb-24">
+    <div>
       <PageHeader
         title="Nouvelle vidéo"
         subtitle="Donne un ou plusieurs sujets : l'IA écrit le script, génère la voix, les visuels, les sous-titres et monte la vidéo dans le style choisi."
@@ -187,8 +187,9 @@ export default function NewVideo() {
         </Card>
       </div>
 
-      <div className="fixed right-0 bottom-0 left-60 z-20 border-t border-line bg-bg/85 backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-8 py-3">
+      {/* Barre d'action flottante : reste visible en bas de l'écran pendant le défilement. */}
+      <div className="sticky bottom-4 z-20 mt-6">
+        <div className="glass glass-float mx-auto flex max-w-3xl items-center justify-between gap-4 rounded-full py-2 pr-2 pl-6">
           <p className="text-[13px] text-ink-2">
             {total === 0 ? (
               "Ajoute au moins un sujet."

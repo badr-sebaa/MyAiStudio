@@ -394,7 +394,7 @@ export function SubtitleEditor({ value, onChange }: { value: SubtitleSettings; o
           ).map(([k, label]) => (
             <Field key={k} label={label}>
               <div className="flex items-center gap-2">
-                <input type="color" value={value[k]} onChange={(e) => set({ [k]: e.target.value.toUpperCase() } as Partial<SubtitleSettings>)} className="h-10 w-12 cursor-pointer rounded-lg border border-line bg-bg" />
+                <input type="color" value={value[k]} onChange={(e) => set({ [k]: e.target.value.toUpperCase() } as Partial<SubtitleSettings>)} className="h-10 w-12 cursor-pointer rounded-xl border border-line bg-bg" />
                 <Input value={value[k]} onChange={(e) => set({ [k]: e.target.value } as Partial<SubtitleSettings>)} className="font-mono text-[13px]" />
               </div>
             </Field>

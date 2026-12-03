@@ -88,8 +88,13 @@ Les installateurs sont sur la page **Releases** de ce dépôt. Le dépôt est pr
    - `MyIAStudio_x.y.z_aarch64.dmg` pour un Mac Apple Silicon (M1, M2, M3, M4...) ;
    - `MyIAStudio_x.y.z_x64.dmg` pour un Mac Intel.
 2. Ouvre le `.dmg` et glisse MyIAStudio dans **Applications**.
-3. Au premier lancement, macOS bloque l'application (non notarisée par Apple). Ouvre **Réglages Système → Confidentialité et sécurité** et clique sur **Ouvrir quand même**.
-4. Si macOS indique que l'application est « endommagée », lance une fois cette commande dans le Terminal, puis rouvre l'application :
+3. Au premier lancement, macOS affiche : « Apple n'a pas pu confirmer que « MyIAStudio » ne contenait pas de logiciel malveillant… ». C'est normal : l'application n'est pas notarisée par Apple, ce qui demande un compte développeur payant. Pour l'autoriser :
+   1. Clique sur **Terminé**, pas sur « Placer dans la corbeille ».
+   2. Ouvre **Réglages Système → Confidentialité et sécurité** et descends jusqu'à la section **Sécurité**.
+   3. À côté de « MyIAStudio a été bloqué… », clique sur **Ouvrir quand même**. Confirme avec ton mot de passe ou Touch ID, puis clique encore sur **Ouvrir quand même**.
+
+   Le bouton reste disponible environ une heure après la tentative d'ouverture. Passé ce délai, relance l'application puis retourne dans les réglages. Il faut refaire ces étapes après chaque nouvelle version téléchargée.
+4. Autre solution, valable aussi si macOS indique que l'application est « endommagée » : lance une fois cette commande dans le Terminal, puis rouvre l'application.
 
 ```bash
 xattr -cr /Applications/MyIAStudio.app
@@ -237,7 +242,7 @@ Les vidéos sont enregistrées dans **Vidéos/MyIAStudio**, un sous-dossier par 
 
 ### Technologies
 - **Application** : [Tauri 2](https://v2.tauri.app/) avec un cœur en **Rust**. Il gère la génération, les API, le montage FFmpeg, la publication et le planificateur.
-- **Interface** : **React 19 + TypeScript + Tailwind CSS 4** (Vite).
+- **Interface** : **React 19 + TypeScript + Tailwind CSS 4** (Vite). Le style « Liquid Glass » est défini dans `src/index.css` : fond aurore, matériaux en verre, boutons et champs. Il respecte les options système « Réduire les animations » et « Réduire la transparence ».
 - **Données** : **SQLite** locale. Les secrets sont chiffrés en AES-256-GCM.
 - **Taille** : l'installateur pèse environ 10 Mo, plus FFmpeg. Il utilise le moteur web du système (WebView2 sous Windows, WebKit sous macOS).
 

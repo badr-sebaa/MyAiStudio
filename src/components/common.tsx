@@ -70,7 +70,7 @@ export function Thumb({
   const url = fileUrl(path, bust);
   const ratio = format === "16:9" ? "aspect-video" : format === "1:1" ? "aspect-square" : "aspect-[9/16]";
   return (
-    <div className={clsx("relative overflow-hidden rounded-xl border border-line bg-panel-2", ratio, className)}>
+    <div className={clsx("relative overflow-hidden rounded-[14px] border border-white/10 bg-white/5", ratio, className)}>
       {url ? (
         <img src={url} alt="" className="size-full object-cover" draggable={false} />
       ) : (
@@ -84,7 +84,7 @@ export function Thumb({
 
 export function StepTrack({ steps, compact }: { steps: Step[]; compact?: boolean }) {
   return (
-    <div className={clsx("flex items-center", compact ? "gap-1" : "gap-2")}>
+    <div className={clsx("flex flex-wrap items-center", compact ? "gap-1" : "gap-2")}>
       {steps.map((s, i) => (
         <div key={s.step} className="flex items-center gap-1">
           <div
@@ -118,12 +118,21 @@ export function StepTrack({ steps, compact }: { steps: Step[]; compact?: boolean
 
 export function Stat({ label, value, hint, icon, tone }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-panel p-4">
+    <div className="glass glow rounded-[22px] p-4">
       <div className="flex items-center justify-between text-[13px] text-ink-3">
         <span>{label}</span>
-        {icon && <span className={clsx("text-ink-3", tone)}>{icon}</span>}
+        {icon && (
+          <span
+            className={clsx(
+              "flex size-8 items-center justify-center rounded-full bg-white/7 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]",
+              tone ?? "text-ink-2",
+            )}
+          >
+            {icon}
+          </span>
+        )}
       </div>
-      <div className="mt-2 text-2xl font-bold tracking-tight text-ink">{value}</div>
+      <div className="mt-1 font-display text-[28px] leading-tight font-semibold tracking-[-0.02em] text-ink">{value}</div>
       {hint && <div className="mt-1 text-xs text-ink-3">{hint}</div>}
     </div>
   );

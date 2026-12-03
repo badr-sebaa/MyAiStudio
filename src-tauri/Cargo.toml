@@ -1,6 +1,6 @@
 [package]
 name = "myiastudio"
-version = "0.1.0"
+version = "0.2.0"
 description = "MyIAStudio — studio de création vidéo IA automatisée"
 authors = ["MyIAStudio"]
 edition = "2021"

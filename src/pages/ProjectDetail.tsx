@@ -405,7 +405,7 @@ function SceneCard({ scene, format, busy, onRegen, bust }: { scene: Scene; forma
 
   return (
     <Card className="flex gap-4 p-4">
-      <div className={clsx("relative shrink-0 overflow-hidden rounded-lg border border-line bg-panel-2", ratio)}>
+      <div className={clsx("relative shrink-0 overflow-hidden rounded-[14px] border border-white/10 bg-white/5", ratio)}>
         {visual && scene.visualKind === "video" ? (
           <video src={visual} muted loop playsInline className="size-full object-cover" onMouseEnter={(e) => void e.currentTarget.play()} onMouseLeave={(e) => e.currentTarget.pause()} />
         ) : visual ? (

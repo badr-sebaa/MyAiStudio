@@ -39,7 +39,7 @@ export default function Dashboard() {
       {!setupDone && (
         <Card className="mb-6 overflow-hidden">
           <div className="grid gap-0 md:grid-cols-[1fr_1.4fr]">
-            <div className="gradient-bg relative p-6 text-white">
+            <div className="hero relative p-6 text-white">
               <Sparkles className="mb-3 size-6" />
               <h2 className="text-lg font-bold">Bienvenue dans MyIAStudio</h2>
               <p className="mt-1 text-sm text-white/85">

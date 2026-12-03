@@ -104,7 +104,8 @@ jobs:
             Installateurs de MyIAStudio v__VERSION__.
 
             - **Windows** : `MyIAStudio_*_x64-setup.exe` (si SmartScreen s'affiche : « Informations complémentaires » → « Exécuter quand même »).
-            - **macOS Apple Silicon (M1 et plus)** : `MyIAStudio_*_aarch64.dmg` · **macOS Intel** : `MyIAStudio_*_x64.dmg` (voir le README pour la première ouverture).
+            - **macOS Apple Silicon (M1 et plus)** : `MyIAStudio_*_aarch64.dmg` · **macOS Intel** : `MyIAStudio_*_x64.dmg`.
+              Au premier lancement, macOS indique ne pas avoir pu vérifier l'application, qui n'est pas notarisée. Clique sur « Terminé », puis va dans Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ». Autre solution, dans le Terminal : `xattr -cr /Applications/MyIAStudio.app`.
             - **Linux** : `.AppImage`, `.deb` ou `.rpm`.
           releaseDraft: false
           prerelease: false

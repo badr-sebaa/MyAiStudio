@@ -289,14 +289,14 @@ function PostsPanel({ posts, onPublish }: { posts: Post[]; onPublish: () => void
             { id: "all", label: "Tout" },
           ]}
         />
-        <div className="flex items-center gap-1">
+        <div className="segmented flex items-center gap-0.5 rounded-full p-1">
           {(["all", ...PLATFORMS] as const).map((p) => (
             <button
               key={p}
               onClick={() => setPlatform(p)}
               className={clsx(
-                "flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs transition",
-                platform === p ? "border-accent/60 bg-accent/10 text-ink" : "border-line text-ink-3 hover:text-ink",
+                "flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition duration-200",
+                platform === p ? "pill-active text-ink" : "text-ink-3 hover:text-ink",
               )}
             >
               {p === "all" ? "Toutes" : <PlatformIcon platform={p} className="size-3.5" />}

@@ -1,28 +1,75 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+/*
+ * Thème « Liquid Glass » : un fond aurore aux couleurs de la marque, sous des surfaces de
+ * verre translucide (reflets, bordure lumineuse, ombres douces).
+ * Le flou d'arrière-plan coûte cher au rendu. Il est réservé aux éléments qui flottent
+ * au-dessus du contenu : fenêtres, barres d'action, notifications. Les cartes posées
+ * directement sur le fond n'en ont pas besoin, puisque le fond est déjà flou.
+ */
 
-  --color-bg: #0b0b12;
-  --color-panel: #12121c;
-  --color-panel-2: #181826;
-  --color-line: #262638;
-  --color-line-strong: #34344a;
-  --color-ink: #ececf4;
-  --color-ink-2: #a9a9bf;
-  --color-ink-3: #6f6f88;
-  --color-accent: #a855f7;
-  --color-accent-2: #d946ef;
-  --color-accent-3: #f43f5e;
-  --color-ok: #22c55e;
-  --color-warn: #f59e0b;
-  --color-bad: #ef4444;
-  --color-info: #38bdf8;
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Inter, Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, Inter,
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+
+  /* Fond de la fenêtre (sous l'aurore). */
+  --color-base: #06060c;
+  /* Creux : champs de saisie, encarts posés dans une carte. */
+  --color-bg: rgb(0 0 8 / 0.34);
+  /* Verre : surfaces et survols. */
+  --color-panel: rgb(255 255 255 / 0.055);
+  --color-panel-2: rgb(255 255 255 / 0.09);
+  --color-line: rgb(255 255 255 / 0.085);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+  --color-ink: #f6f5fb;
+  --color-ink-2: #bebcd1;
+  --color-ink-3: #8a88a2;
+  --color-accent: #b69cff;
+  --color-accent-2: #e879f9;
+  --color-accent-3: #fb7185;
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-bad: #f87171;
+  --color-info: #7dd3fc;
+
+  --ease-spring: cubic-bezier(0.32, 1.3, 0.5, 1);
+
+  /* « backwards » : une fois terminées, les animations ne laissent aucun transform actif
+     (sinon les éléments « fixed » à l'intérieur seraient positionnés par rapport à la page). */
+  --animate-pop: pop 0.34s var(--ease-spring) backwards;
+  --animate-page: page 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.965);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes page {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 :root {
   color-scheme: dark;
+  accent-color: var(--color-accent);
 }
 
 html,
@@ -31,13 +78,18 @@ body,
   height: 100%;
 }
 
+html {
+  background: var(--color-base);
+}
+
 body {
   margin: 0;
-  background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   user-select: none;
 }
 
@@ -55,7 +107,7 @@ select,
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-line-strong) transparent;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -63,15 +115,357 @@ select,
   height: 10px;
 }
 
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 *::-webkit-scrollbar-thumb {
-  background: var(--color-line-strong);
+  background: rgb(255 255 255 / 0.16);
   border-radius: 999px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
 
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(255 255 255 / 0.3);
+}
+
+/* ───────────────────────────── Fond aurore ───────────────────────────── */
+
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.aurora > i {
+  position: absolute;
+  width: 72vmax;
+  height: 72vmax;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, var(--c), color-mix(in srgb, var(--c) 35%, transparent) 55%, transparent);
+  will-change: transform;
+  animation: aurora-drift var(--d) ease-in-out infinite alternate;
+}
+
+.aurora > i:nth-child(1) {
+  --c: rgb(124 58 237 / 0.56);
+  --d: 44s;
+  top: -36vmax;
+  left: -24vmax;
+}
+
+.aurora > i:nth-child(2) {
+  --c: rgb(56 120 246 / 0.42);
+  --d: 56s;
+  top: -30vmax;
+  right: -26vmax;
+  animation-delay: -18s;
+}
+
+.aurora > i:nth-child(3) {
+  --c: rgb(217 70 239 / 0.4);
+  --d: 50s;
+  bottom: -38vmax;
+  right: -14vmax;
+  animation-delay: -9s;
+}
+
+.aurora > i:nth-child(4) {
+  --c: rgb(20 184 166 / 0.24);
+  --d: 64s;
+  bottom: -40vmax;
+  left: -8vmax;
+  animation-delay: -30s;
+}
+
+/* Lueur indigo au centre, derrière le contenu : teinte les cartes de verre. */
+.aurora > i:nth-child(5) {
+  --c: rgb(79 70 229 / 0.26);
+  --d: 72s;
+  width: 60vmax;
+  height: 60vmax;
+  top: 8vmax;
+  left: 22vmax;
+  animation-delay: -40s;
+}
+
+/* Grain très léger : texture « papier » et pas d'effet d'escalier dans les dégradés sombres. */
+.aurora::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.7 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes aurora-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(7vmax, 5vmax, 0) scale(1.16);
+  }
+}
+
+/* ───────────────────────────── Matériaux ───────────────────────────── */
+
+@layer components {
+  /* Verre posé sur le fond : cartes, panneaux, barre latérale. */
+  .glass {
+    position: relative;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.075), rgb(255 255 255 / 0.035));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 1px 1px rgb(0 0 0 / 0.16),
+      0 22px 48px -24px rgb(0 0 0 / 0.75);
+  }
+
+  /* Verre flottant : passe au-dessus du contenu, donc flou et plus opaque. */
+  .glass-float {
+    background: linear-gradient(180deg, rgb(38 35 56 / 0.7), rgb(20 19 32 / 0.8));
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      0 2px 6px rgb(0 0 0 / 0.25),
+      0 30px 70px -20px rgb(0 0 0 / 0.8);
+  }
+
+  /* Creux : champs de saisie et pistes. */
+  .field {
+    background-color: rgb(0 0 8 / 0.32);
+    border: 1px solid rgb(255 255 255 / 0.09);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.35);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s,
+      background-color 0.15s;
+  }
+
+  .field:hover:not(:disabled):not(:focus) {
+    border-color: rgb(255 255 255 / 0.16);
+  }
+
+  .field:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--color-accent) 75%, transparent);
+    box-shadow:
+      inset 0 1px 3px rgb(0 0 0 / 0.35),
+      0 0 0 4px color-mix(in srgb, var(--color-accent) 20%, transparent);
+  }
+
+  select.field {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4b2c8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.8rem center;
+    background-size: 0.9rem;
+  }
+
+  select.field option {
+    background: #17161f;
+    color: var(--color-ink);
+  }
+
+  .segmented {
+    background: rgb(0 0 8 / 0.3);
+    box-shadow:
+      inset 0 1px 3px rgb(0 0 0 / 0.4),
+      inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  }
+
+  /* Élément sélectionné : onglet, entrée du menu. */
+  .pill-active {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.07));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      inset 0 0 0 1px rgb(255 255 255 / 0.06),
+      0 6px 14px -6px rgb(0 0 0 / 0.6);
+  }
+
+  /* Boutons */
+  .btn-glass {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.055));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      0 6px 16px -8px rgb(0 0 0 / 0.6);
+  }
+
+  .btn-glass:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.19), rgb(255 255 255 / 0.085));
+  }
+
+  .btn-tinted {
+    color: #fff;
+    background:
+      radial-gradient(120% 100% at 50% -30%, rgb(255 255 255 / 0.38), rgb(255 255 255 / 0) 62%),
+      linear-gradient(120deg, #7c3aed, #c026d3 55%, #f43f5e);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.42),
+      inset 0 0 0 1px rgb(255 255 255 / 0.14),
+      inset 0 -8px 14px -10px rgb(0 0 0 / 0.35),
+      0 12px 26px -12px rgb(192 38 211 / 0.85);
+    text-shadow: 0 1px 1px rgb(0 0 0 / 0.2);
+  }
+
+  .btn-tinted:hover:not(:disabled) {
+    filter: brightness(1.08) saturate(1.06);
+  }
+
+  .btn-danger {
+    color: #fecaca;
+    background: linear-gradient(180deg, rgb(248 113 113 / 0.22), rgb(248 113 113 / 0.1));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      inset 0 0 0 1px rgb(248 113 113 / 0.32);
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgb(248 113 113 / 0.3), rgb(248 113 113 / 0.15));
+  }
+
+  /* Interrupteur */
+  .switch-off {
+    background: rgb(255 255 255 / 0.12);
+    box-shadow:
+      inset 0 1px 3px rgb(0 0 0 / 0.45),
+      inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  }
+
+  .switch-on {
+    background: linear-gradient(120deg, #8b5cf6, #d946ef);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      0 0 16px -3px rgb(217 70 239 / 0.6);
+  }
+
+  /* Bannière aux couleurs de la marque. */
+  .hero {
+    background:
+      radial-gradient(90% 120% at 100% 0%, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 55%),
+      radial-gradient(80% 90% at 0% 100%, rgb(76 29 149 / 0.55), rgb(76 29 149 / 0) 60%),
+      linear-gradient(125deg, #7c3aed, #c026d3 55%, #f43f5e);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
+  }
+}
+
+/* Bordure lumineuse du verre (reflet en haut à gauche et en bas à droite). */
+@supports ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
+  .glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      160deg,
+      rgb(255 255 255 / 0.36),
+      rgb(255 255 255 / 0.1) 22%,
+      rgb(255 255 255 / 0.04) 50%,
+      rgb(255 255 255 / 0.07) 78%,
+      rgb(255 255 255 / 0.2)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+}
+
+/* Reflet qui suit le pointeur (coordonnées posées par main.tsx). */
+.glow {
+  position: relative;
+  isolation: isolate;
+}
+
+.glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s;
+  background: radial-gradient(
+    170px circle at var(--mx, 50%) var(--my, -30%),
+    rgb(255 255 255 / 0.14),
+    rgb(255 255 255 / 0) 70%
+  );
+}
+
+.glow:hover::after {
+  opacity: 1;
+}
+
+/* Curseur */
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b5cf6, #d946ef var(--p, 50%), rgb(255 255 255 / 0.12) var(--p, 50%));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45);
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #ece9f7 60%, #d3cee6);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.5),
+    inset 0 -1px 2px rgb(0 0 0 / 0.12);
+  transition: transform 0.2s var(--ease-spring);
+}
+
+.range:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.range::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b5cf6, #d946ef);
+}
+
+.range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+}
+
+/* ───────────────────────────── Divers ───────────────────────────── */
+
 .gradient-text {
-  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2) 55%, var(--color-accent-3));
+  background: linear-gradient(90deg, #c4b5fd, #f0abfc 50%, #fda4af);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -90,14 +484,44 @@ select,
   }
 }
 
+/* Reflet qui défile sur une barre de progression en cours (par-dessus sa couleur). */
 .progress-active {
-  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+  position: relative;
+  overflow: hidden;
+}
+
+.progress-active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
   background-size: 200% 100%;
   animation: shimmer 1.6s linear infinite;
 }
 
+/* Accessibilité : « Réduire les animations » et « Réduire la transparence » du système. */
 @media (prefers-reduced-motion: reduce) {
-  .progress-active {
+  .aurora > i,
+  .progress-active::after,
+  .animate-pop,
+  .animate-page {
     animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .aurora > i {
+    animation: none;
+    opacity: 0.5;
+  }
+
+  .glass {
+    background: #16151f;
+  }
+
+  .glass-float {
+    background: #1b1a26;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
