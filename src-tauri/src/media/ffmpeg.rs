@@ -89,7 +89,7 @@ pub async fn detect(core: &Core) -> AppResult<Ffmpeg> {
         }
     }
     Err(AppError::Msg(
-        "FFmpeg introuvable. Va dans « Réglages » → FFmpeg → « Télécharger automatiquement ».".into(),
+        "FFmpeg introuvable. Va dans « Paramètres » → Plus de réglages → FFmpeg → « Télécharger ».".into(),
     ))
 }
 

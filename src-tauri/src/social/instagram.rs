@@ -102,7 +102,7 @@ pub async fn connect_facebook(core: &Core) -> AppResult<Vec<SocialAccount>> {
     let s = core.settings();
     let app_id = s.oauth.meta_app_id.trim().to_string();
     if app_id.is_empty() {
-        bail!("Renseigne l'ID de ton app Meta dans « Publication » → « Applications développeur ».");
+        bail!("Renseigne l'ID de ton app Meta sur la page « Instagram » → Clés API.");
     }
     let secret = core.require_secret(APP_SECRET, "Clé secrète de l'app Meta")?;
     let v = version(core);

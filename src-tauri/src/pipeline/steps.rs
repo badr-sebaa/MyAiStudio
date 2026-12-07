@@ -40,7 +40,10 @@ pub async fn voice(ctx: &Ctx, project: &Project) -> AppResult<()> {
     let dir = Path::new(&project.dir).join("scenes");
     std::fs::create_dir_all(&dir)?;
     let v = &project.config.voice;
-    ctx.log("info", format!("Voix : ElevenLabs « {} » ({})", v.voice_name, v.model_id));
+    let use_openai = v.provider == "openai";
+    let provider = if use_openai { "OpenAI" } else { "ElevenLabs" };
+    let name = if v.voice_name.is_empty() { &v.voice_id } else { &v.voice_name };
+    ctx.log("info", format!("Voix : {provider} « {name} » ({})", v.model_id));
     let total = todo.len();
     for (n, scene) in todo.into_iter().enumerate() {
         ctx.check()?;
@@ -49,8 +52,16 @@ pub async fn voice(ctx: &Ctx, project: &Project) -> AppResult<()> {
         let prev = i.checked_sub(1).and_then(|p| scenes.get(p)).map(|s| tts_text(&s.narration));
         let next = scenes.get(i + 1).map(|s| tts_text(&s.narration));
         let text = tts_text(&scene.narration);
+        let tts = async {
+            if use_openai {
+                let audio = openai::speech(core, &v.model_id, &v.voice_id, &text, v.speed).await?;
+                Ok(elevenlabs::TtsOutput { audio, alignment: serde_json::Value::Null, account_label: "OpenAI".into() })
+            } else {
+                elevenlabs::pool_tts(core, v, &text, prev.as_deref(), next.as_deref()).await
+            }
+        };
         let out = tokio::select! {
-            r = elevenlabs::pool_tts(core, v, &text, prev.as_deref(), next.as_deref()) => r,
+            r = tts => r,
             _ = ctx.cancel.cancelled() => return Err(AppError::Cancelled),
         };
         let out = match out {
@@ -217,11 +228,13 @@ pub async fn subtitles(ctx: &Ctx, project: &Project) -> AppResult<()> {
         offsets.push(acc);
         acc += s.audio_duration.unwrap_or(0.0);
     }
-    let words: Vec<Word> = match cfg.source.as_str() {
+    // Une voix OpenAI n'a pas d'horodatage par mot : Whisper le retrouve (même clé OpenAI).
+    let source = if cfg.source == "alignment" && project.config.voice.provider == "openai" { "whisper" } else { cfg.source.as_str() };
+    let words: Vec<Word> = match source {
         "whisper" | "scribe" => {
             let voice = concat_voice(ctx, project, &scenes).await?;
             ctx.log("info", "Transcription de la voix pour les sous-titres...");
-            let t = if cfg.source == "whisper" {
+            let t = if source == "whisper" {
                 openai::transcribe(core, &voice, None).await?
             } else {
                 elevenlabs::transcribe(core, &voice).await?

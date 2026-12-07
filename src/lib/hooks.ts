@@ -1,37 +1,7 @@
-// Petits hooks utilitaires : chargement asynchrone et écoute des événements du backend.
+// Petits hooks utilitaires : écoute des événements du backend.
 
-import { useCallback, useEffect, useRef, useState, type DependencyList } from "react";
-import { errorText, on } from "./api";
-
-export function useAsync<T>(loader: () => Promise<T>, deps: DependencyList = []) {
-  const [data, setData] = useState<T | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const loaderRef = useRef(loader);
-  loaderRef.current = loader;
-
-  const reload = useCallback(async () => {
-    try {
-      const v = await loaderRef.current();
-      setData(v);
-      setError(null);
-      return v;
-    } catch (e) {
-      setError(errorText(e));
-      return undefined;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    setLoading(true);
-    void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-
-  return { data, setData, error, loading, reload };
-}
+import { useEffect, useRef } from "react";
+import { on } from "./api";
 
 /** Abonnement à un événement émis par Rust (désabonnement automatique). */
 export function useEvent<T>(event: string, handler: (payload: T) => void) {

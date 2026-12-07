@@ -24,7 +24,7 @@ const CHUNK: u64 = 8 * 1024 * 1024;
 fn client(core: &Core) -> AppResult<(String, Option<String>)> {
     let id = core.settings().oauth.google_client_id.trim().to_string();
     if id.is_empty() {
-        bail!("Renseigne l'ID client OAuth Google dans « Publication » → « Applications développeur ».");
+        bail!("Renseigne l'ID client OAuth Google sur la page « YouTube » → Clés API.");
     }
     Ok((id, core.secret(CLIENT_SECRET)))
 }

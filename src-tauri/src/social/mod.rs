@@ -66,9 +66,10 @@ pub fn delete_tokens(core: &Core, account_id: &str) -> AppResult<()> {
 pub fn auth_expired(core: &Core, account: &SocialAccount, detail: &str) -> AppError {
     let _ = models::set_social_token_state(&core.db, &account.id, account.token_expires_at, "expired");
     AppError::Msg(format!(
-        "{} « {} » : connexion expirée ({detail}). Reconnecte le compte dans « Publication ».",
+        "{} « {} » : connexion expirée ({detail}). Reconnecte le compte sur la page « {} ».",
         platform_label(&account.platform),
-        account.display_name
+        account.display_name,
+        platform_label(&account.platform)
     ))
 }
 

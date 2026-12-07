@@ -135,6 +135,22 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX IF NOT EXISTS idx_posts_status ON posts(status, scheduled_at);
     "#,
+    // v2 — Studio : conversation avec l'IA et vidéos approuvées après l'aperçu
+    r#"
+    ALTER TABLE projects ADD COLUMN video_approved_at INTEGER;
+    CREATE TABLE IF NOT EXISTS chat_messages (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id       TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        role             TEXT NOT NULL,
+        content          TEXT NOT NULL,
+        attachments_json TEXT NOT NULL DEFAULT '[]',
+        plan_json        TEXT,
+        created_at       INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_chat_project ON chat_messages(project_id, id);
+    -- Les vidéos terminées avec l'ancienne interface restent accessibles dans le Dashboard.
+    UPDATE projects SET video_approved_at = updated_at WHERE status = 'done' AND output_path IS NOT NULL;
+    "#,
 ];
 
 impl Db {

@@ -1,312 +1,882 @@
-import { CheckCircle2, Download, Folder, FolderOpen, Music, RefreshCw, Save, TriangleAlert, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { SubtitleEditor } from "../components/pickers";
-import { Badge, Button, Card, CardHeader, Field, IconButton, Input, Notice, PageHeader, Select, Slider, Spinner, Toggle, toast } from "../components/ui";
+// Paramètres : pour chaque étape (voix, vidéo, sous-titres, script), le choix de l'IA et du
+// modèle ; la clé API n'apparaît que si l'IA choisie en a besoin. Enregistrement automatique.
+
+import clsx from "clsx";
+import {
+  ArrowLeft,
+  Captions,
+  Check,
+  ChevronRight,
+  ExternalLink,
+  Film,
+  FolderOpen,
+  KeyRound,
+  Loader2,
+  Mic,
+  PenLine,
+  Play,
+  Plus,
+  Square,
+  Trash2,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { Badge, Button, confirmAction, Field, IconButton, Input, Select, Slider, Textarea, Toggle, toast } from "../components/ui";
 import { api, errorText, getAutostart, isTauri, pickFiles, pickFolder, setAutostart } from "../lib/api";
-import { FORMATS, LANGUAGES } from "../lib/format";
-import { useAsync } from "../lib/hooks";
-import type { AppSettings, FfmpegInfo } from "../lib/types";
+import { DEFAULT_TEXT_MODELS, DEFAULT_VISUAL_MODELS, FORMAT_SHORT, LANGUAGES, number, TEXT_PROVIDERS, VISUAL_PROVIDERS } from "../lib/format";
+import type { AppInfo, AppSettings, ElevenAccount, ModelInfo, PromptTemplate, SecretInfo, VoiceInfo } from "../lib/types";
 
-const OS_LABEL: Record<string, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
+// ───────────────────────────── Catalogue ─────────────────────────────
 
-function FfmpegCard({ s, set }: { s: AppSettings; set: (patch: Partial<AppSettings>) => void }) {
-  const info = useAsync(() => api.appInfo());
-  const [ff, setFf] = useState<FfmpegInfo | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+const KEY_INFO: Record<string, { label: string; url: string }> = {
+  anthropic: { label: "Anthropic (Claude)", url: "https://console.anthropic.com/settings/keys" },
+  openai: { label: "OpenAI", url: "https://platform.openai.com/api-keys" },
+  gemini: { label: "Google Gemini", url: "https://aistudio.google.com/apikey" },
+  fal: { label: "fal.ai", url: "https://fal.ai/dashboard/keys" },
+  pexels: { label: "Pexels", url: "https://www.pexels.com/api/" },
+};
 
+/** Modèles proposés tant que la liste du fournisseur n'est pas disponible (clé absente...). */
+const FALLBACK: Record<string, ModelInfo[]> = {
+  "anthropic:text": [
+    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+    { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
+  ],
+  "openai:text": [
+    { id: "gpt-5", name: "GPT-5" },
+    { id: "gpt-5-mini", name: "GPT-5 mini" },
+  ],
+  "gemini:text": [
+    { id: "gemini-flash-latest", name: "Gemini Flash" },
+    { id: "gemini-pro-latest", name: "Gemini Pro" },
+  ],
+  "elevenlabs:voice": [
+    { id: "eleven_multilingual_v2", name: "Eleven Multilingual v2" },
+    { id: "eleven_v3", name: "Eleven v3" },
+    { id: "eleven_flash_v2_5", name: "Eleven Flash v2.5" },
+    { id: "eleven_turbo_v2_5", name: "Eleven Turbo v2.5" },
+  ],
+  "openai:voice": [
+    { id: "gpt-4o-mini-tts", name: "GPT-4o mini TTS (expressif)" },
+    { id: "tts-1-hd", name: "TTS-1 HD" },
+    { id: "tts-1", name: "TTS-1 (rapide)" },
+  ],
+  "gemini_image:image": [
+    { id: "gemini-2.5-flash-image", name: "Nano Banana (Gemini 2.5 Flash Image)" },
+    { id: "imagen-4.0-generate-001", name: "Imagen 4" },
+  ],
+  "openai_image:image": [{ id: "gpt-image-1", name: "GPT Image 1" }],
+  "veo:video": [
+    { id: "veo-3.0-fast-generate-001", name: "Veo 3 Fast" },
+    { id: "veo-3.0-generate-001", name: "Veo 3" },
+  ],
+};
+
+const OPENAI_VOICES = ["alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "ballad", "verse", "marin", "cedar"];
+const OPENAI_BASIC_VOICES = OPENAI_VOICES.slice(0, 9);
+
+const SUBTITLE_SOURCES = [
+  { id: "alignment", label: "Synchronisés sur la voix (gratuit)", model: null },
+  { id: "whisper", label: "OpenAI Whisper", model: "whisper-1" },
+  { id: "scribe", label: "ElevenLabs Scribe", model: "scribe_v1" },
+  { id: "none", label: "Pas de sous-titres", model: null },
+];
+
+const modelCache = new Map<string, Promise<ModelInfo[]>>();
+
+function useModelList(provider: string, kind: string, enabled = true) {
+  const [list, setList] = useState<ModelInfo[] | null>(null);
   useEffect(() => {
-    if (!info.data) return;
-    setFf(info.data.ffmpeg);
-    setErr(info.data.ffmpegError);
-  }, [info.data]);
-
-  const run = async (what: string, fn: () => Promise<FfmpegInfo>) => {
-    setBusy(what);
-    try {
-      const f = await fn();
-      setFf(f);
-      setErr(null);
-      toast(`FFmpeg ${f.version} prêt`, "success");
-    } catch (e) {
-      setErr(errorText(e));
-      setFf(null);
-    } finally {
-      setBusy(null);
+    if (!enabled || !provider) return;
+    const key = `${provider}:${kind}`;
+    let p = modelCache.get(key);
+    if (!p) {
+      p = api.listModels(provider, kind);
+      modelCache.set(key, p);
+      p.catch(() => modelCache.delete(key));
     }
-  };
+    let alive = true;
+    setList(null);
+    p.then((m) => alive && setList(m)).catch(() => alive && setList([]));
+    return () => {
+      alive = false;
+    };
+  }, [provider, kind, enabled]);
+  return list;
+}
 
-  return (
-    <Card>
-      <CardHeader title="FFmpeg (montage vidéo)" subtitle="Assemble les scènes, la voix, la musique et grave les sous-titres." />
-      <div className="grid gap-4 p-5">
-        {info.loading && !info.data ? (
-          <Spinner />
-        ) : ff ? (
-          <div className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
-            <CheckCircle2 className="mt-0.5 size-5 text-emerald-300" />
-            <div className="min-w-0 text-[13px]">
-              <p className="font-medium text-ink">
-                FFmpeg {ff.version} <span className="font-normal text-ink-3">— {ff.source}</span>
-              </p>
-              <p className="truncate font-mono text-xs text-ink-3 selectable">{ff.path}</p>
-              {!ff.hasAss && <p className="mt-1 text-xs text-amber-300">Cette version ne sait pas graver les sous-titres (filtre « ass » absent) : utilise le téléchargement automatique.</p>}
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-            <TriangleAlert className="mt-0.5 size-5 text-amber-300" />
-            <p className="text-[13px] text-ink-2">{err ?? "FFmpeg introuvable."}</p>
-          </div>
+// ───────────────────────────── Champs ─────────────────────────────
+
+/** Liste des modèles du fournisseur (ou suggestions), plus « Autre modèle… » pour saisir un identifiant. */
+function ModelSelect({ provider, kind, value, onChange }: { provider: string; kind: string; value: string; onChange: (v: string) => void }) {
+  const live = useModelList(provider, kind);
+  const [custom, setCustom] = useState(false);
+  const base = live && live.length ? live : (FALLBACK[`${provider}:${kind}`] ?? []);
+  const options = base.some((m) => m.id === value) || !value ? base : [{ id: value, name: value }, ...base];
+  if (custom || (!options.length && live !== null)) {
+    return (
+      <div className="flex gap-2">
+        <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="identifiant du modèle" className="font-mono text-[13px]" spellCheck={false} />
+        {options.length > 0 && (
+          <Button variant="ghost" onClick={() => setCustom(false)}>
+            Liste
+          </Button>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button loading={busy === "dl"} onClick={() => run("dl", api.downloadFfmpeg)} icon={<Download className="size-4" />} disabled={busy !== null}>
-            Télécharger automatiquement
-          </Button>
-          <Button variant="ghost" loading={busy === "detect"} onClick={() => run("detect", api.detectFfmpeg)} icon={<RefreshCw className="size-4" />} disabled={busy !== null}>
-            Détecter à nouveau
-          </Button>
-        </div>
-        <Field label="Chemin personnalisé (facultatif)" hint="Laisse vide : MyIAStudio utilise la version intégrée, téléchargée ou installée sur le système. Clique sur « Enregistrer » puis « Détecter à nouveau » après un changement.">
-          <div className="flex gap-2">
-            <Input value={s.ffmpegPath} onChange={(e) => set({ ffmpegPath: e.target.value })} placeholder="ex. C:\ffmpeg\bin\ffmpeg.exe" className="font-mono text-[13px]" />
-            {isTauri && (
-              <Button
-                onClick={async () => {
-                  const [p] = await pickFiles({});
-                  if (p) set({ ffmpegPath: p });
-                }}
-              >
-                Parcourir
-              </Button>
-            )}
-          </div>
-        </Field>
       </div>
-    </Card>
+    );
+  }
+  return (
+    <Select
+      value={value}
+      onChange={(e) => (e.target.value === "__custom" ? setCustom(true) : onChange(e.target.value))}
+      options={[
+        ...(live === null && !options.length ? [{ value: "", label: "Chargement…" }] : []),
+        ...options.map((m) => ({ value: m.id, label: m.name && m.name !== m.id ? `${m.name}` : m.id })),
+        { value: "__custom", label: "Autre modèle…" },
+      ]}
+    />
   );
 }
 
-export default function Settings() {
-  const loaded = useAsync(() => api.getSettings());
-  const info = useAsync(() => api.appInfo());
-  const [s, setS] = useState<AppSettings | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [autostart, setAuto] = useState(false);
-  const [langCustom, setLangCustom] = useState(false);
-
-  useEffect(() => {
-    if (!loaded.data) return;
-    setS(loaded.data);
-    setLangCustom(!LANGUAGES.includes(loaded.data.language));
-  }, [loaded.data]);
-  useEffect(() => {
-    getAutostart().then(setAuto).catch(() => {});
-  }, []);
-
-  if (loaded.error) return <Notice tone="danger">{loaded.error}</Notice>;
-  if (!s) return <Spinner className="m-10 size-6" />;
-
-  const set = (patch: Partial<AppSettings>) => setS({ ...s, ...patch });
-  const dirty = JSON.stringify(s) !== JSON.stringify(loaded.data);
+function KeyLine({ name, info, onChanged }: { name: string; info: SecretInfo | undefined; onChanged: () => void }) {
+  const meta = KEY_INFO[name];
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = !!info?.set;
 
   const save = async () => {
-    setSaving(true);
+    setBusy(true);
     try {
-      const saved = await api.saveSettings(s);
-      loaded.setData(saved);
-      setS(saved);
-      void info.reload();
-      toast("Réglages enregistrés", "success");
+      await api.setSecret(name, value.trim());
+      setValue("");
+      setEditing(false);
+      modelCache.clear();
+      onChanged();
+      const r = await api.testProvider(name).catch((e) => `⚠ ${errorText(e)}`);
+      toast(r.startsWith("⚠") ? `Clé ${meta.label} enregistrée, mais le test a échoué : ${r.slice(2)}` : `Clé ${meta.label} enregistrée ✔`, r.startsWith("⚠") ? "warning" : "success");
     } catch (e) {
       toast(errorText(e), "danger");
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   };
 
-  const toggleAutostart = async (v: boolean) => {
+  if (set && !editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-[14px] text-ink-2">
+        <KeyRound className="size-4 text-emerald-300" />
+        Clé {meta.label}
+        <Badge tone="success">
+          <Check className="size-3" /> {info?.masked}
+        </Badge>
+        <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+          Changer
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className={clsx("rounded-2xl p-3", set ? "tile" : "border border-amber-400/25 bg-amber-400/[0.07]")}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[14px] font-medium text-ink">
+          <KeyRound className={clsx("size-4", set ? "text-ink-3" : "text-amber-300")} />
+          {set ? `Nouvelle clé ${meta.label}` : `Clé ${meta.label} nécessaire`}
+        </span>
+        <button type="button" onClick={() => api.openUrl(meta.url)} className="inline-flex items-center gap-1 text-[13px] text-accent hover:underline">
+          Obtenir une clé <ExternalLink className="size-3.5" />
+        </button>
+      </div>
+      <div className="flex gap-2">
+        <Input
+          type="password"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && value.trim() && void save()}
+          placeholder="Colle ta clé API ici"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <Button variant="primary" disabled={!value.trim()} loading={busy} onClick={save}>
+          Enregistrer
+        </Button>
+        {set && (
+          <Button variant="ghost" onClick={() => setEditing(false)}>
+            Annuler
+          </Button>
+        )}
+      </div>
+      <p className="mt-1.5 text-xs text-ink-3">Stockée chiffrée sur ton ordinateur, jamais envoyée ailleurs qu'au service concerné.</p>
+    </div>
+  );
+}
+
+const ELEVEN_STATUS: Record<ElevenAccount["status"], { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
+  ok: { label: "actif", tone: "success" },
+  unknown: { label: "non vérifié", tone: "neutral" },
+  exhausted: { label: "crédits épuisés", tone: "warning" },
+  blocked: { label: "bloqué", tone: "danger" },
+  invalid: { label: "clé invalide", tone: "danger" },
+  error: { label: "erreur", tone: "danger" },
+};
+
+/** Clés ElevenLabs : plusieurs comptes, bascule automatique quand l'un n'a plus de crédits. */
+function ElevenKeys({ accounts, onChanged }: { accounts: ElevenAccount[]; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(accounts.length === 0);
+  const [label, setLabel] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (accounts.length === 0) setAdding(true);
+  }, [accounts.length]);
+
+  const add = async () => {
+    setBusy(true);
     try {
-      await setAutostart(v);
-      setAuto(v);
+      await api.addEleven(label.trim() || `Compte ${accounts.length + 1}`, "", key.trim());
+      setLabel("");
+      setKey("");
+      setAdding(false);
+      modelCache.clear();
+      onChanged();
+      toast("Clé ElevenLabs ajoutée ✔", "success");
     } catch (e) {
       toast(errorText(e), "danger");
+    } finally {
+      setBusy(false);
     }
   };
 
+  // Clés déjà présentes : une ligne résumée, la liste s'ouvre avec « Gérer ».
+  if (accounts.length > 0 && !open) {
+    const usable = accounts.filter((a) => a.status === "ok" || a.status === "unknown").length;
+    const credits = accounts.reduce((n, a) => n + Math.max(0, a.characterLimit - a.characterCount), 0);
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-[14px] text-ink-2">
+        <KeyRound className={clsx("size-4", usable ? "text-emerald-300" : "text-amber-300")} />
+        Clés ElevenLabs
+        <Badge tone={usable ? "success" : "warning"}>
+          {usable ? <Check className="size-3" /> : null}
+          {accounts.length} compte{accounts.length > 1 ? "s" : ""} · {number(credits)} crédits
+        </Badge>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+          Gérer
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <div>
-      <PageHeader title="Réglages" subtitle="Valeurs par défaut des nouvelles vidéos et fonctionnement de l'application." />
-
-      <div className="grid gap-6">
-        <Card>
-          <CardHeader icon={<Folder className="size-5" />} title="Dossier des vidéos" subtitle="Chaque vidéo a son propre sous-dossier (script, voix, visuels, vidéo finale)." />
-          <div className="grid gap-3 p-5">
-            <div className="flex gap-2">
-              <Input value={s.outputDir} onChange={(e) => set({ outputDir: e.target.value })} placeholder={info.data?.outputDir ?? "Dossier Vidéos/MyIAStudio"} className="font-mono text-[13px]" />
-              {isTauri && (
-                <Button
+    <div className={clsx("rounded-2xl p-3", accounts.length ? "tile" : "border border-amber-400/25 bg-amber-400/[0.07]")}>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[14px] font-medium text-ink">
+          <KeyRound className={clsx("size-4", accounts.length ? "text-emerald-300" : "text-amber-300")} />
+          {accounts.length ? `Clés ElevenLabs (${accounts.length})` : "Clé ElevenLabs nécessaire"}
+        </span>
+        <span className="flex items-center gap-3">
+          <button type="button" onClick={() => api.openUrl("https://elevenlabs.io/app/settings/api-keys")} className="inline-flex items-center gap-1 text-[13px] text-accent hover:underline">
+            Obtenir une clé <ExternalLink className="size-3.5" />
+          </button>
+          {accounts.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+              Replier
+            </Button>
+          )}
+        </span>
+      </div>
+      <p className="mb-2 text-xs text-ink-3">Ajoute plusieurs comptes : quand l'un n'a plus de crédits, le suivant prend le relais automatiquement.</p>
+      {accounts.length > 0 && (
+        <ul className="mb-2 grid gap-1">
+          {accounts.map((a) => {
+            const st = ELEVEN_STATUS[a.status] ?? ELEVEN_STATUS.unknown;
+            const left = Math.max(0, a.characterLimit - a.characterCount);
+            return (
+              <li key={a.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-white/5">
+                <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{a.label}</span>
+                {a.characterLimit > 0 && <span className="text-[13px] text-ink-3">{number(left)} crédits</span>}
+                <Badge tone={st.tone}>{st.label}</Badge>
+                <IconButton
+                  label={`Supprimer ${a.label}`}
                   onClick={async () => {
-                    const d = await pickFolder();
-                    if (d) set({ outputDir: d });
+                    if (!(await confirmAction(`Supprimer la clé « ${a.label} » ?`))) return;
+                    try {
+                      await api.deleteEleven(a.id);
+                      onChanged();
+                    } catch (e) {
+                      toast(errorText(e), "danger");
+                    }
                   }}
-                  icon={<FolderOpen className="size-4" />}
                 >
-                  Choisir
-                </Button>
-              )}
-              <Button variant="ghost" disabled={!info.data} onClick={() => info.data && api.openPath(info.data.outputDir)}>
-                Ouvrir
+                  <Trash2 className="size-4" />
+                </IconButton>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {adding ? (
+        <div className="grid gap-2 sm:grid-cols-[160px_1fr_auto]">
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={`Compte ${accounts.length + 1}`} />
+          <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Clé API ElevenLabs" autoComplete="off" spellCheck={false} />
+          <div className="flex gap-2">
+            <Button variant="primary" disabled={!key.trim()} loading={busy} onClick={add}>
+              Ajouter
+            </Button>
+            {accounts.length > 0 && (
+              <Button variant="ghost" onClick={() => setAdding(false)}>
+                Annuler
               </Button>
-            </div>
-            <p className="text-xs text-ink-3">Laisse vide pour utiliser le dossier par défaut : {info.data?.outputDir ?? "…"}</p>
+            )}
           </div>
-        </Card>
+        </div>
+      ) : (
+        <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+          Ajouter un compte de secours
+        </Button>
+      )}
+    </div>
+  );
+}
 
-        <Card>
-          <CardHeader title="Vidéo par défaut" subtitle="Modifiable pour chaque style et à chaque création." />
-          <div className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-4">
-            <Field label="Format">
-              <Select value={s.format} onChange={(e) => set({ format: e.target.value })} options={FORMATS.map((f) => ({ value: f.id, label: f.label }))} />
+/** Choix de la voix ElevenLabs avec écoute de l'extrait. */
+function ElevenVoiceSelect({ value, name, onChange }: { value: string; name: string; onChange: (id: string, name: string) => void }) {
+  const [voices, setVoices] = useState<VoiceInfo[] | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    api.listVoices().then(setVoices).catch(() => setVoices([]));
+    return () => audio.current?.pause();
+  }, []);
+  const list = voices ?? [];
+  const current = list.find((v) => v.voiceId === value);
+  // Voix enregistrée mais absente de la liste (clé manquante, hors ligne…) : on garde son nom.
+  const options = current || !value ? list : [{ voiceId: value, name: name || value, category: "", description: "", previewUrl: null, labels: {} }, ...list];
+  return (
+    <div className="flex gap-2">
+      <Select
+        value={value}
+        onChange={(e) => {
+          const v = options.find((x) => x.voiceId === e.target.value);
+          onChange(e.target.value, v?.name ?? "");
+        }}
+        options={voices === null ? [{ value, label: "Chargement…" }] : options.map((v) => ({ value: v.voiceId, label: v.name }))}
+      />
+      <IconButton
+        label={playing ? "Arrêter" : "Écouter la voix"}
+        className="size-10 shrink-0 border border-line"
+        disabled={!current?.previewUrl}
+        onClick={() => {
+          if (playing) {
+            audio.current?.pause();
+            setPlaying(false);
+            return;
+          }
+          if (!current?.previewUrl) return;
+          audio.current?.pause();
+          const a = new Audio(current.previewUrl);
+          a.onended = () => setPlaying(false);
+          audio.current = a;
+          void a.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+        }}
+      >
+        {playing ? <Square className="size-3.5" /> : <Play className="size-4" />}
+      </IconButton>
+    </div>
+  );
+}
+
+// ───────────────────────────── Lignes ─────────────────────────────
+
+function Row({ icon, title, hint, children }: { icon: ReactNode; title: string; hint: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-4 px-6 py-6 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <div className="flex items-start gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/14 text-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] [&_svg]:size-5">{icon}</div>
+        <div>
+          <h3 className="font-display text-[17px] font-semibold text-ink">{title}</h3>
+          <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{hint}</p>
+        </div>
+      </div>
+      <div className="grid min-w-0 gap-3">{children}</div>
+    </div>
+  );
+}
+
+function Collapsible({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="glass mt-5 rounded-[28px]">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-6 py-4 text-left">
+        <ChevronRight className={clsx("size-5 text-ink-3 transition-transform", open && "rotate-90")} />
+        <span className="font-display text-[16px] font-semibold">{title}</span>
+        <span className="text-[13px] text-ink-3">format par défaut, sous-titres, musique, dossier, instructions de l'IA…</span>
+      </button>
+      {open && <div className="divide-y divide-line border-t border-line">{children}</div>}
+    </div>
+  );
+}
+
+function MoreBlock({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-4 px-6 py-5 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <h4 className="font-medium text-ink">{title}</h4>
+      <div className="grid min-w-0 gap-3">{children}</div>
+    </div>
+  );
+}
+
+function ChatPrompt() {
+  const [prompt, setPrompt] = useState<PromptTemplate | null>(null);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = () =>
+    api
+      .listPrompts()
+      .then((l) => {
+        const p = l.find((x) => x.kind === "chat") ?? null;
+        setPrompt(p);
+        setValue(p?.content ?? "");
+      })
+      .catch(() => {});
+  useEffect(() => {
+    void load();
+  }, []);
+  if (!prompt) return null;
+  return (
+    <>
+      <p className="text-[13px] text-ink-3">
+        Consignes données à l'IA du Studio. Variables disponibles : {prompt.variables.map((v) => `{{${v}}}`).join(", ")}.
+      </p>
+      <Textarea value={value} onChange={(e) => setValue(e.target.value)} className="min-h-72 font-mono text-[12.5px]" spellCheck={false} />
+      <div className="flex gap-2">
+        <Button
+          variant="primary"
+          size="sm"
+          loading={busy}
+          disabled={value === prompt.content}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api.savePrompt("chat", value);
+              await load();
+              toast("Instructions enregistrées ✔", "success");
+            } catch (e) {
+              toast(errorText(e), "danger");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Enregistrer
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={prompt.isDefault}
+          onClick={async () => {
+            if (!(await confirmAction("Revenir aux instructions d'origine ?"))) return;
+            await api.resetPrompt("chat").catch((e) => toast(errorText(e), "danger"));
+            await load();
+          }}
+        >
+          Rétablir l'original
+        </Button>
+      </div>
+    </>
+  );
+}
+
+// ───────────────────────────── Page ─────────────────────────────
+
+export default function Settings() {
+  const navigate = useNavigate();
+  const [s, setS] = useState<AppSettings | null>(null);
+  const [secrets, setSecrets] = useState<SecretInfo[]>([]);
+  const [eleven, setEleven] = useState<ElevenAccount[]>([]);
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [autostart, setAuto] = useState(false);
+  const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
+  const [ffBusy, setFfBusy] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latest = useRef<AppSettings | null>(null);
+
+  const loadKeys = useCallback(() => {
+    api.listSecrets().then(setSecrets).catch(() => {});
+    api.listEleven().then(setEleven).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    api.getSettings().then(setS).catch((e) => toast(errorText(e), "danger"));
+    api.appInfo().then(setInfo).catch(() => {});
+    getAutostart().then(setAuto).catch(() => {});
+    loadKeys();
+  }, [loadKeys]);
+
+  // Enregistre en attente si on quitte la page avant la fin du délai.
+  useEffect(
+    () => () => {
+      if (timer.current && latest.current) {
+        clearTimeout(timer.current);
+        void api.saveSettings(latest.current);
+      }
+    },
+    [],
+  );
+
+  const update = (next: AppSettings) => {
+    setS(next);
+    latest.current = next;
+    setSaving("saving");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      timer.current = undefined;
+      try {
+        await api.saveSettings(next);
+        setSaving("saved");
+      } catch (e) {
+        setSaving("idle");
+        toast(errorText(e), "danger");
+      }
+    }, 450);
+  };
+
+  if (!s) {
+    return (
+      <div className="flex justify-center py-24">
+        <Loader2 className="size-6 animate-spin text-ink-3" />
+      </div>
+    );
+  }
+
+  const secret = (name: string) => secrets.find((x) => x.name === name);
+  const keyFor = (name: string | null | undefined) => (name ? <KeyLine key={name} name={name} info={secret(name)} onChanged={loadKeys} /> : null);
+  const v = s.voice;
+  const vis = s.visuals;
+  const visualNeeds = VISUAL_PROVIDERS.find((p) => p.id === vis.provider)?.needs;
+  const subSource = s.subtitles.enabled ? s.subtitles.source : "none";
+  const subModel = SUBTITLE_SOURCES.find((x) => x.id === subSource)?.model;
+  const visualKind = vis.provider === "veo" ? "video" : "image";
+  const visualHasModel = !["pexels", "local"].includes(vis.provider);
+
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <button type="button" onClick={() => navigate("/")} className="mb-2 inline-flex items-center gap-1.5 text-[14px] text-ink-3 transition hover:text-ink">
+            <ArrowLeft className="size-4" /> Retour au Studio
+          </button>
+          <h1 className="font-display text-[30px] leading-tight font-semibold tracking-[-0.02em]">Paramètres</h1>
+          <p className="mt-1 text-ink-2">Choisis l'IA et le modèle de chaque étape. Une clé API n'est demandée que si l'IA choisie en a besoin.</p>
+        </div>
+        <span className={clsx("flex items-center gap-1.5 text-[13px]", saving === "saved" ? "text-emerald-300" : "text-ink-3")}>
+          {saving === "saving" ? <Loader2 className="size-3.5 animate-spin" /> : saving === "saved" ? <Check className="size-3.5" /> : null}
+          {saving === "saving" ? "Enregistrement…" : saving === "saved" ? "Enregistré" : "Enregistrement automatique"}
+        </span>
+      </div>
+
+      <div className="glass divide-y divide-line rounded-[28px]">
+        {/* Voix */}
+        <Row icon={<Mic />} title="Voix" hint="Lit le script de la vidéo (voix off).">
+          <div className="grid gap-3 md:grid-cols-3">
+            <Field label="IA">
+              <Select
+                value={v.provider}
+                onChange={(e) =>
+                  update({
+                    ...s,
+                    voice:
+                      e.target.value === "openai"
+                        ? { ...v, provider: "openai", modelId: "gpt-4o-mini-tts", voiceId: "coral", voiceName: "coral" }
+                        : { ...v, provider: "elevenlabs", modelId: "eleven_multilingual_v2", voiceId: "JBFqnCBsd6RMkjVDRZzb", voiceName: "George" },
+                  })
+                }
+                options={[
+                  { value: "elevenlabs", label: "ElevenLabs" },
+                  { value: "openai", label: "OpenAI" },
+                ]}
+              />
             </Field>
-            <Field label="Langue de la voix et du texte">
-              {langCustom ? (
-                <div className="flex gap-1">
-                  <Input value={s.language} onChange={(e) => set({ language: e.target.value })} placeholder="ex. créole haïtien" />
-                  <IconButton label="Revenir à la liste" className="h-10 w-10" onClick={() => (setLangCustom(false), set({ language: LANGUAGES[0] }))}>
-                    <X className="size-4" />
-                  </IconButton>
-                </div>
-              ) : (
+            <Field label="Modèle">
+              <ModelSelect
+                key={v.provider}
+                provider={v.provider}
+                kind="voice"
+                value={v.modelId}
+                onChange={(modelId) => {
+                  // Les modèles tts-1 n'ont que les 9 voix d'origine.
+                  const keep = v.provider !== "openai" || !modelId.startsWith("tts-1") || OPENAI_BASIC_VOICES.includes(v.voiceId);
+                  update({ ...s, voice: { ...v, modelId, ...(keep ? {} : { voiceId: "alloy", voiceName: "alloy" }) } });
+                }}
+              />
+            </Field>
+            <Field label="Voix">
+              {v.provider === "openai" ? (
                 <Select
-                  value={s.language}
-                  onChange={(e) => (e.target.value === "__other" ? (setLangCustom(true), set({ language: "" })) : set({ language: e.target.value }))}
-                  options={[...LANGUAGES.map((l) => ({ value: l, label: l[0].toUpperCase() + l.slice(1) })), { value: "__other", label: "Autre…" }]}
+                  value={v.voiceId}
+                  onChange={(e) => update({ ...s, voice: { ...v, voiceId: e.target.value, voiceName: e.target.value } })}
+                  options={(v.modelId.startsWith("tts-1") ? OPENAI_BASIC_VOICES : OPENAI_VOICES).map((x) => ({ value: x, label: x.charAt(0).toUpperCase() + x.slice(1) }))}
                 />
+              ) : (
+                <ElevenVoiceSelect value={v.voiceId} name={v.voiceName} onChange={(voiceId, voiceName) => update({ ...s, voice: { ...v, voiceId, voiceName } })} />
               )}
             </Field>
-            <Field label={`Durée visée : ${s.durationSec} s`}>
-              <Slider value={s.durationSec} min={15} max={180} step={5} onChange={(durationSec) => set({ durationSec })} format={(v) => `${v} s`} />
-            </Field>
-            <Field label="Images par seconde">
+          </div>
+          {v.provider === "openai" ? keyFor("openai") : <ElevenKeys accounts={eleven} onChanged={loadKeys} />}
+        </Row>
+
+        {/* Vidéo */}
+        <Row icon={<Film />} title="Vidéo" hint="Crée les images ou les séquences de chaque scène.">
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="IA">
               <Select
-                value={String(s.fps)}
-                onChange={(e) => set({ fps: Number(e.target.value) })}
-                options={[24, 25, 30, 60].map((v) => ({ value: String(v), label: `${v} i/s` }))}
+                value={vis.provider}
+                onChange={(e) => update({ ...s, visuals: { ...vis, provider: e.target.value, model: DEFAULT_VISUAL_MODELS[e.target.value] ?? "" } })}
+                options={VISUAL_PROVIDERS.map((p) => ({ value: p.id, label: p.label }))}
+              />
+            </Field>
+            {visualHasModel ? (
+              <Field label="Modèle">
+                <ModelSelect key={vis.provider} provider={vis.provider} kind={visualKind} value={vis.model} onChange={(model) => update({ ...s, visuals: { ...vis, model } })} />
+              </Field>
+            ) : vis.provider === "local" ? (
+              <Field label="Dossier de tes vidéos et images">
+                <div className="flex gap-2">
+                  <Input value={vis.localFolder} readOnly placeholder="Aucun dossier choisi" />
+                  <Button
+                    onClick={async () => {
+                      const f = await pickFolder();
+                      if (f) update({ ...s, visuals: { ...vis, localFolder: f } });
+                    }}
+                  >
+                    Choisir
+                  </Button>
+                </div>
+              </Field>
+            ) : (
+              <Field label="Modèle">
+                <Select value="" disabled options={[{ value: "", label: "Recherche automatique par mots-clés" }]} />
+              </Field>
+            )}
+          </div>
+          {keyFor(visualNeeds)}
+        </Row>
+
+        {/* Sous-titres */}
+        <Row icon={<Captions />} title="Sous-titres" hint="Texte affiché mot à mot pendant la voix off.">
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="IA">
+              <Select
+                value={subSource}
+                onChange={(e) =>
+                  update({
+                    ...s,
+                    subtitles: e.target.value === "none" ? { ...s.subtitles, enabled: false } : { ...s.subtitles, enabled: true, source: e.target.value },
+                  })
+                }
+                options={SUBTITLE_SOURCES.map((x) => ({ value: x.id, label: x.label }))}
+              />
+            </Field>
+            <Field label="Modèle">
+              <Select value={subModel ?? ""} disabled options={[{ value: subModel ?? "", label: subModel ?? (subSource === "none" ? "—" : "Aucun : minutage de la voix") }]} />
+            </Field>
+          </div>
+          {subSource === "whisper" && keyFor("openai")}
+          {subSource === "scribe" && v.provider !== "elevenlabs" && <ElevenKeys accounts={eleven} onChanged={loadKeys} />}
+          {subSource === "alignment" && v.provider === "openai" && (
+            <p className="text-[13px] text-ink-3">Avec une voix OpenAI, le minutage des mots est retrouvé par Whisper (même clé OpenAI).</p>
+          )}
+        </Row>
+
+        {/* Script */}
+        <Row icon={<PenLine />} title="Script et idée de vidéo" hint="L'IA du chat : idée, script, titre, description et hashtags.">
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="IA">
+              <Select
+                value={s.script.provider}
+                onChange={(e) => {
+                  const ref = { provider: e.target.value, model: DEFAULT_TEXT_MODELS[e.target.value] ?? "" };
+                  update({ ...s, script: ref, metadata: ref });
+                }}
+                options={TEXT_PROVIDERS.map((p) => ({ value: p.id, label: p.label }))}
+              />
+            </Field>
+            <Field label="Modèle">
+              <ModelSelect
+                key={s.script.provider}
+                provider={s.script.provider}
+                kind="text"
+                value={s.script.model}
+                onChange={(model) => update({ ...s, script: { ...s.script, model }, metadata: { ...s.script, model } })}
               />
             </Field>
           </div>
-          <div className="grid gap-3 border-t border-line p-5">
-            <Toggle
-              checked={s.reviewScript}
-              onChange={(reviewScript) => set({ reviewScript })}
-              label="Valider le script avant de générer la voix et les visuels"
-              hint="Recommandé : tu relis et corriges le script, puis tu lances la suite. Désactive pour une création 100 % automatique."
-            />
-          </div>
-        </Card>
+          {keyFor(s.script.provider)}
+        </Row>
+      </div>
 
-        <Card>
-          <CardHeader title="Sous-titres par défaut" />
-          <div className="p-5">
-            <SubtitleEditor value={s.subtitles} onChange={(subtitles) => set({ subtitles })} />
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader icon={<Music className="size-5" />} title="Musique de fond" subtitle="Un fichier audio (ou un dossier pour en tirer un au hasard) mixé sous la voix." />
-          <div className="grid gap-4 p-5 md:grid-cols-[1fr_260px]">
-            <Field label="Fichier ou dossier de musiques">
-              <div className="flex gap-2">
-                <Input value={s.musicPath} onChange={(e) => set({ musicPath: e.target.value })} placeholder="Aucune musique" className="font-mono text-[13px]" />
-                {isTauri && (
-                  <>
-                    <Button
-                      onClick={async () => {
-                        const [p] = await pickFiles({ filters: [{ name: "Audio", extensions: ["mp3", "wav", "m4a", "aac", "ogg", "flac"] }] });
-                        if (p) set({ musicPath: p });
-                      }}
-                    >
-                      Fichier
-                    </Button>
-                    <Button
-                      onClick={async () => {
-                        const d = await pickFolder();
-                        if (d) set({ musicPath: d });
-                      }}
-                    >
-                      Dossier
-                    </Button>
-                  </>
-                )}
-              </div>
+      <Collapsible title="Plus de réglages">
+        <MoreBlock title="Vidéo par défaut">
+          <p className="text-[13px] text-ink-3">Utilisé pour les nouvelles vidéos ; l'IA s'adapte si tu demandes autre chose dans le chat.</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Format">
+              <Select
+                value={s.format}
+                onChange={(e) => update({ ...s, format: e.target.value })}
+                options={Object.entries(FORMAT_SHORT).map(([value, label]) => ({ value, label }))}
+              />
             </Field>
+            <Field label="Durée (secondes)">
+              <Input type="number" min={10} max={600} value={s.durationSec} onChange={(e) => update({ ...s, durationSec: Math.max(10, Math.min(600, Number(e.target.value) || 45)) })} />
+            </Field>
+            <Field label="Langue de la voix">
+              <Select value={s.language} onChange={(e) => update({ ...s, language: e.target.value })} options={LANGUAGES.map((l) => ({ value: l, label: l.charAt(0).toUpperCase() + l.slice(1) }))} />
+            </Field>
+          </div>
+        </MoreBlock>
+
+        <MoreBlock title="Style des sous-titres">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Position">
+              <Select
+                value={s.subtitles.position}
+                onChange={(e) => update({ ...s, subtitles: { ...s.subtitles, position: e.target.value } })}
+                options={[
+                  { value: "bottom", label: "En bas" },
+                  { value: "middle", label: "Au milieu" },
+                  { value: "top", label: "En haut" },
+                ]}
+              />
+            </Field>
+            <div className="grid content-end gap-2 sm:col-span-2 sm:grid-cols-2">
+              <Toggle checked={s.subtitles.karaoke} onChange={(karaoke) => update({ ...s, subtitles: { ...s.subtitles, karaoke } })} label="Mot prononcé surligné" />
+              <Toggle checked={s.subtitles.uppercase} onChange={(uppercase) => update({ ...s, subtitles: { ...s.subtitles, uppercase } })} label="En majuscules" />
+            </div>
+          </div>
+        </MoreBlock>
+
+        <MoreBlock title="Musique de fond">
+          <div className="flex flex-wrap gap-2">
+            <Input value={s.musicPath} readOnly placeholder="Pas de musique" className="min-w-0 flex-1" />
+            <Button
+              onClick={async () => {
+                const f = await pickFiles({ filters: [{ name: "Audio", extensions: ["mp3", "wav", "m4a", "aac", "ogg", "flac"] }] });
+                if (f[0]) update({ ...s, musicPath: f[0] });
+              }}
+            >
+              Fichier
+            </Button>
+            <Button
+              onClick={async () => {
+                const f = await pickFolder();
+                if (f) update({ ...s, musicPath: f });
+              }}
+            >
+              Dossier (au hasard)
+            </Button>
+            {s.musicPath && (
+              <Button variant="ghost" onClick={() => update({ ...s, musicPath: "" })}>
+                Retirer
+              </Button>
+            )}
+          </div>
+          {s.musicPath && (
             <Field label="Volume de la musique">
-              <Slider value={s.musicVolume} min={0} max={0.5} step={0.01} onChange={(musicVolume) => set({ musicVolume })} format={(v) => `${Math.round(v * 100)} %`} />
+              <Slider value={s.musicVolume} min={0} max={0.5} step={0.01} onChange={(musicVolume) => update({ ...s, musicVolume })} format={(x) => `${Math.round(x * 100)} %`} />
             </Field>
-          </div>
-          <p className="px-5 pb-4 text-xs text-ink-3">Utilise uniquement des musiques libres de droits, sinon les plateformes peuvent bloquer ou démonétiser la vidéo.</p>
-        </Card>
+          )}
+        </MoreBlock>
 
-        <FfmpegCard s={s} set={set} />
+        <MoreBlock title="Hashtags ajoutés à chaque vidéo">
+          <Input value={s.publishing.defaultHashtags} onChange={(e) => update({ ...s, publishing: { ...s.publishing, defaultHashtags: e.target.value } })} placeholder="#shorts #tamarque" />
+        </MoreBlock>
 
-        <Card>
-          <CardHeader title="Performances" subtitle="Plus de parallélisme = plus rapide, mais plus de requêtes simultanées vers les API (risque de limite de débit)." />
-          <div className="grid gap-5 p-5 md:grid-cols-2">
-            <Field label={`Vidéos générées en même temps : ${s.maxParallelProjects}`} hint="Les autres attendent dans la file.">
-              <Slider value={s.maxParallelProjects} min={1} max={4} step={1} onChange={(maxParallelProjects) => set({ maxParallelProjects })} />
-            </Field>
-            <Field label={`Scènes générées en parallèle : ${s.sceneConcurrency}`} hint="Voix et visuels d'une même vidéo.">
-              <Slider value={s.sceneConcurrency} min={1} max={6} step={1} onChange={(sceneConcurrency) => set({ sceneConcurrency })} />
-            </Field>
-          </div>
-        </Card>
+        {vis.provider === "fal" && (
+          <MoreBlock title="Gabarit fal.ai">
+            <Textarea value={vis.falInputTemplate} onChange={(e) => update({ ...s, visuals: { ...vis, falInputTemplate: e.target.value } })} className="min-h-20 font-mono text-[12.5px]" spellCheck={false} />
+            <p className="text-xs text-ink-3">Corps JSON envoyé au modèle, avec {"{{prompt}}"}, {"{{aspect_ratio}}"}, {"{{duration}}"} et {"{{negative_prompt}}"}.</p>
+          </MoreBlock>
+        )}
 
-        <Card>
-          <CardHeader title="Application" />
-          <div className="grid gap-4 p-5">
-            <Toggle
-              checked={s.minimizeToTray}
-              onChange={(minimizeToTray) => set({ minimizeToTray })}
-              label="Fermer la fenêtre = réduire dans la zone de notification"
-              hint="Les publications programmées continuent. Pour quitter vraiment : clic droit sur l'icône → Quitter."
-            />
-            <Toggle
-              checked={autostart}
-              onChange={toggleAutostart}
-              disabled={!isTauri}
-              label="Lancer MyIAStudio au démarrage de l'ordinateur (réduit)"
-              hint="Pratique pour que les publications TikTok et Instagram partent à l'heure même après un redémarrage."
-            />
+        <MoreBlock title="Dossier des vidéos">
+          <div className="flex flex-wrap gap-2">
+            <Input value={s.outputDir || info?.outputDir || ""} readOnly className="min-w-0 flex-1" />
+            <Button
+              onClick={async () => {
+                const f = await pickFolder();
+                if (f) update({ ...s, outputDir: f });
+              }}
+            >
+              Changer
+            </Button>
+            {isTauri && info && (
+              <Button variant="ghost" icon={<FolderOpen className="size-4" />} onClick={() => api.revealPath(s.outputDir || info.outputDir).catch((e) => toast(errorText(e), "danger"))}>
+                Ouvrir
+              </Button>
+            )}
           </div>
-          {info.data && (
-            <div className="grid gap-2 border-t border-line p-5 text-[13px] sm:grid-cols-2">
-              <p className="text-ink-3">
-                Version <span className="text-ink">{info.data.version}</span> · {OS_LABEL[info.data.os] ?? info.data.os}
-              </p>
-              <p className="text-ink-3">
-                Clés API stockées dans : <Badge tone="success">{info.data.vaultStorage}</Badge>
-              </p>
-              <p className="flex min-w-0 items-center gap-2 text-ink-3 sm:col-span-2">
-                Données de l'application :
-                <button className="truncate font-mono text-xs text-accent hover:underline" onClick={() => api.revealPath(info.data!.dataDir)}>
-                  {info.data.dataDir}
-                </button>
-              </p>
+        </MoreBlock>
+
+        <MoreBlock title="FFmpeg (montage)">
+          {info?.ffmpeg ? (
+            <p className="flex items-center gap-2 text-[14px] text-ink-2">
+              <Check className="size-4 text-emerald-300" /> {info.ffmpeg.version.split(" ").slice(0, 3).join(" ")} — {info.ffmpeg.source}
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-[14px] text-amber-200">FFmpeg introuvable : il est nécessaire pour monter les vidéos.</p>
+              <Button
+                variant="primary"
+                loading={ffBusy}
+                onClick={async () => {
+                  setFfBusy(true);
+                  try {
+                    await api.downloadFfmpeg();
+                    setInfo(await api.appInfo());
+                    toast("FFmpeg installé ✔", "success");
+                  } catch (e) {
+                    toast(errorText(e), "danger");
+                  } finally {
+                    setFfBusy(false);
+                  }
+                }}
+              >
+                Télécharger
+              </Button>
             </div>
           )}
-        </Card>
-      </div>
+        </MoreBlock>
 
-      {/* Barre d'enregistrement flottante, toujours visible en bas à droite. */}
-      <div className="pointer-events-none sticky bottom-4 z-30 mt-6 flex justify-end">
-        <div className="glass glass-float pointer-events-auto flex items-center gap-3 rounded-full py-2 pr-2 pl-5">
-          <span className="text-[13px] text-ink-3">{dirty ? "Modifications non enregistrées" : "Tout est enregistré"}</span>
-          <Button variant="primary" loading={saving} disabled={!dirty} onClick={save} icon={<Save className="size-4" />}>
-            Enregistrer
-          </Button>
-        </div>
-      </div>
-    </div>
+        <MoreBlock title="Application">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Toggle
+              checked={autostart}
+              onChange={async (on) => {
+                try {
+                  await setAutostart(on);
+                  setAuto(on);
+                } catch (e) {
+                  toast(errorText(e), "danger");
+                }
+              }}
+              label="Lancer au démarrage de l'ordinateur"
+              hint="Pour que les publications programmées partent à l'heure."
+            />
+            <Toggle
+              checked={s.minimizeToTray}
+              onChange={(minimizeToTray) => update({ ...s, minimizeToTray })}
+              label="Garder ouverte dans la barre des tâches"
+              hint="Fermer la fenêtre ne quitte pas l'application."
+            />
+          </div>
+          {info && <p className="text-xs text-ink-3">MyIAStudio {info.version} · clés stockées dans : {info.vaultStorage}</p>}
+        </MoreBlock>
+
+        <MoreBlock title="Instructions de l'IA">
+          <ChatPrompt />
+        </MoreBlock>
+      </Collapsible>
+    </>
   );
 }

@@ -265,9 +265,17 @@ export default function PublishDialog({
         <Spinner className="m-6 size-6" />
       ) : accounts.length === 0 ? (
         <Notice tone="warning" title="Aucun compte connecté">
-          Connecte d'abord YouTube, TikTok ou Instagram dans{" "}
-          <Link to="/publishing" className="underline" onClick={onClose}>
-            Publication
+          Connecte d'abord ton compte sur la page{" "}
+          <Link to="/youtube" className="underline" onClick={onClose}>
+            YouTube
+          </Link>
+          ,{" "}
+          <Link to="/tiktok" className="underline" onClick={onClose}>
+            TikTok
+          </Link>{" "}
+          ou{" "}
+          <Link to="/instagram" className="underline" onClick={onClose}>
+            Instagram
           </Link>
           .
         </Notice>
@@ -310,7 +318,7 @@ export default function PublishDialog({
                 <Input value={hashtags} onChange={(e) => setHashtags(e.target.value)} placeholder="#histoire #culture #shorts" />
               </Field>
             </div>
-            <div className="grid content-start gap-3 rounded-xl border border-line bg-bg/50 p-4">
+            <div className="tile grid content-start gap-3 self-start rounded-2xl p-4">
               <Toggle checked={now} onChange={setNow} label="Publier tout de suite" />
               {!now && (
                 <Field label="Date et heure de publication" hint="L'application doit être ouverte (ou réduite dans la barre des tâches) à cette heure-là, sauf YouTube qui programme lui-même.">
@@ -324,7 +332,7 @@ export default function PublishDialog({
             <div className="grid gap-3">
               <p className="text-[13px] font-medium text-ink-2">Options par plateforme</p>
               {platforms.map((p) => (
-                <div key={p} className="rounded-xl border border-line p-4">
+                <div key={p} className="tile rounded-2xl p-4">
                   <div className="mb-3 flex items-center justify-between">
                     <span className="flex items-center gap-2 font-medium">
                       <PlatformIcon platform={p} /> {PLATFORM_LABEL[p]}

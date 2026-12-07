@@ -3,6 +3,7 @@
 //! les parties manquantes sont régénérées.
 
 pub mod analysis;
+pub mod chat;
 pub mod script;
 pub mod steps;
 
@@ -112,7 +113,7 @@ pub fn start(core: &Shared, project_id: &str) -> AppResult<()> {
             }
             Ok(Outcome::Review) => {
                 let _ = models::set_project_status(db, &ctx.project_id, "review", None);
-                ctx.log("info", "Script prêt : relis-le puis clique sur « Valider et générer ».");
+                ctx.log("info", "Script prêt : relis-le puis lance la génération.");
             }
             Err(AppError::Cancelled) => {
                 let _ = models::set_project_status(db, &ctx.project_id, "cancelled", None);

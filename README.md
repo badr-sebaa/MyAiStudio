@@ -2,13 +2,12 @@
 
 Studio de création vidéo par IA, à installer sur ton ordinateur (Windows, macOS, Linux).
 
-Tu donnes des exemples (vidéos, liens YouTube, images, textes) et des sujets. MyIAStudio s'occupe du reste :
+Tu décris ta vidéo dans un chat, en joignant si tu veux des vidéos ou des photos d'exemple. L'IA te propose un plan avec le script, le titre, la description et les hashtags. Tu l'ajustes en discutant, puis MyIAStudio :
 
-1. il écrit le script ;
-2. il génère la voix avec ElevenLabs ;
-3. il crée les visuels et les sous-titres ;
-4. il monte la vidéo ;
-5. il la publie sur YouTube, TikTok et Instagram, tout de suite ou à la date et l'heure choisies.
+1. génère la voix (ElevenLabs ou OpenAI) ;
+2. crée les visuels et les sous-titres ;
+3. monte la vidéo et te la montre en aperçu ;
+4. une fois la vidéo approuvée, la publie sur YouTube, TikTok et Instagram, tout de suite ou à la date et l'heure choisies.
 
 Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** clés API.
 
@@ -16,11 +15,11 @@ Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** cl
 
 ## Sommaire
 
-- [Fonctionnalités](#fonctionnalités)
+- [L'application en bref](#lapplication-en-bref)
 - [Installation](#installation)
 - [Premier démarrage](#premier-démarrage)
-- [Publication sur YouTube, TikTok et Instagram](#publication-sur-youtube-tiktok-et-instagram)
 - [Créer une vidéo](#créer-une-vidéo)
+- [Publication sur YouTube, TikTok et Instagram](#publication-sur-youtube-tiktok-et-instagram)
 - [Partager avec tes amis](#partager-avec-tes-amis)
 - [Développement](#développement)
 - [Publier une nouvelle version](#publier-une-nouvelle-version)
@@ -29,49 +28,34 @@ Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** cl
 
 ---
 
-## Fonctionnalités
+## L'application en bref
 
-### Styles & références
-- Tu crées un style (ex. « Faits historiques », « Motivation ») avec des exemples : fichiers vidéo, liens YouTube, images, audios, scripts.
-- L'IA les analyse et en tire un guide de style : ton, structure, rythme, accroche, type de visuels.
-- Avec Gemini, les vidéos et les liens YouTube sont regardés directement. Avec un autre modèle, l'audio est transcrit (Whisper, ElevenLabs Scribe ou Gemini).
-
-### Création automatique
-- Un ou plusieurs sujets, plusieurs variantes par sujet, des consignes libres.
-- Une file d'attente qui génère plusieurs vidéos à la suite (ou en parallèle).
-- Si tu veux, la génération s'arrête après le script pour que tu le valides.
-
-### Un modèle différent pour chaque tâche
-
-| Tâche | Choix possibles |
+| Écran | À quoi il sert |
 |---|---|
-| Analyse, script, titre et hashtags | Claude (Anthropic), GPT (OpenAI) ou Gemini (Google), au choix pour chaque tâche |
-| Voix | ElevenLabs, toujours. Choix de la voix, du modèle (Multilingual v2, Flash, v3...) et des réglages |
-| Visuels | Images IA animées (Gemini / Imagen, OpenAI), vidéos IA (Google Veo, fal.ai : Kling, Hailuo, Seedance, Wan...), vidéos libres de droits Pexels, ou tes propres fichiers |
-| Sous-titres | Mot à mot (style karaoké), synchronisés sur la voix. Police, couleurs, position et nombre de mots réglables |
+| **Studio** | Le chat avec l'IA à gauche, l'aperçu de la vidéo à droite. Le bouton image, à gauche du champ de saisie, ajoute des vidéos, photos, sons ou textes d'exemple ; tu peux aussi les glisser dans la fenêtre. La roue dentée, en bas, ouvre les paramètres. |
+| **Dashboard** | Les vidéos approuvées après l'aperçu, avec leur description, leurs hashtags et leur état sur chaque réseau. Le bouton **Publier** les envoie ou les programme. |
+| **YouTube, TikTok, Instagram** | Une page par réseau, en trois étapes : les clés API de ton application développeur (avec le guide pour les obtenir), ton compte, puis les publications à venir et passées. |
+| **Paramètres** | Pour chaque étape (voix, vidéo, sous-titres, script et idée de vidéo) : le choix de l'IA et du modèle. Une clé API n'est demandée que si l'IA choisie en a besoin. Le reste est rangé dans **Plus de réglages**. |
 
-Chaque réglage existe en trois niveaux : par défaut, par style et pour chaque vidéo.
+### L'IA du chat
+- Elle propose un plan complet : titre, scènes (narration, visuel, texte à l'écran), format, durée et langue.
+- Elle écrit en même temps la **description et les hashtags** de la publication. Chacun a son bouton **Copier**, et **Autre description et hashtags** en propose d'autres.
+- Elle tient compte de tes exemples. Gemini regarde directement les vidéos ; avec Claude ou GPT, MyIAStudio envoie des images extraites de la vidéo et la transcription du son.
+- Si ta demande est floue, elle pose une ou deux questions avant de proposer un plan.
+- Chaque message peut faire évoluer le plan : « rends le titre plus accrocheur », « passe en horizontal », « ajoute une scène sur… ». À la génération suivante, seules les scènes modifiées sont refaites.
 
-### Voix ElevenLabs multi-comptes
-- Ajoute plusieurs comptes ou clés.
-- Quand les crédits du premier sont épuisés, MyIAStudio passe tout seul au suivant.
+### Les IA possibles
 
-### Prompts modifiables
-- Les instructions données à l'IA (script, analyse, titres) sont éditables pour changer de style, de ton ou de structure.
+| Étape | Choix possibles |
+|---|---|
+| Script et idée de vidéo | Claude (Anthropic), GPT (OpenAI) ou Gemini (Google) |
+| Voix | ElevenLabs, avec plusieurs comptes et bascule automatique quand les crédits d'un compte sont épuisés, ou OpenAI (gpt-4o-mini-tts, tts-1) |
+| Vidéo | Images IA animées (Gemini / Imagen, OpenAI), vidéos IA (Google Veo, fal.ai : Kling, Hailuo, Seedance, Wan...), vidéos libres de droits Pexels, ou tes propres fichiers |
+| Sous-titres | Mot à mot, synchronisés sur la voix (gratuit), ou transcrits par OpenAI Whisper ou ElevenLabs Scribe |
 
 ### Montage
-- FFmpeg assemble les scènes : effet Ken Burns sur les images, voix, musique de fond optionnelle et sous-titres gravés.
+- FFmpeg assemble les scènes : effet Ken Burns sur les images, voix, musique de fond optionnelle et sous-titres gravés (mot prononcé surligné).
 - Formats : 9:16 (Shorts, TikTok, Reels), 16:9 ou 1:1.
-
-### Publication
-- La même vidéo part sur YouTube, TikTok et Instagram avec le même titre, la même description et les mêmes hashtags par défaut. Tout reste modifiable par plateforme avant de valider.
-- Choix de la date et de l'heure, calendrier des publications, nouvel essai automatique en cas de coupure réseau.
-
-### Tableau de bord
-- Vidéos en cours, à valider ou terminées.
-- Prochaines publications.
-- Crédits ElevenLabs restants.
-- Liste de ce qui reste à configurer.
 
 ---
 
@@ -102,40 +86,65 @@ xattr -cr /Applications/MyIAStudio.app
 
 ### Linux
 - Utilise l'AppImage, le `.deb` ou le `.rpm`.
-- Il faut FFmpeg : celui de ta distribution, ou le bouton **Réglages → FFmpeg → Télécharger automatiquement**.
+- Il faut FFmpeg : celui de ta distribution, ou le bouton **Paramètres → Plus de réglages → FFmpeg → Télécharger**.
 
 ---
 
 ## Premier démarrage
 
-Le **tableau de bord** affiche ce qu'il reste à configurer. Compte environ 10 minutes, hors publication.
+Compte environ 10 minutes, hors publication. Tout se règle dans **Paramètres** : la roue dentée en bas du Studio.
 
-### 1. Clés API (page « Modèles IA & clés »)
+### 1. Script et idée de vidéo
+Choisis Claude, GPT ou Gemini, puis colle la clé API demandée.
 
 > ⚠️ Un abonnement ChatGPT Plus, Claude Pro ou Gemini Advanced **ne fonctionne pas** ici. Il faut une **clé API**, facturée à l'usage. Pour le texte, une vidéo coûte en général quelques centimes.
 
 | Fournisseur | Sert à | Où obtenir la clé |
 |---|---|---|
-| Anthropic (Claude) | Scripts et analyses | https://console.anthropic.com/settings/keys |
-| OpenAI (GPT) | Scripts, images IA, transcription Whisper | https://platform.openai.com/api-keys |
-| Google Gemini | Scripts, analyse vidéo/YouTube, images, vidéos Veo. Offre gratuite limitée | https://aistudio.google.com/apikey |
+| Anthropic (Claude) | Chat et scripts | https://console.anthropic.com/settings/keys |
+| OpenAI (GPT) | Chat et scripts, voix, images IA, transcription Whisper | https://platform.openai.com/api-keys |
+| Google Gemini | Chat et scripts, analyse des vidéos d'exemple, images, vidéos Veo. Offre gratuite limitée | https://aistudio.google.com/apikey |
 | fal.ai | Vidéos IA (Kling, Hailuo, Seedance, Wan...) et images Flux | https://fal.ai/dashboard/keys |
 | Pexels | Vidéos réelles libres de droits (gratuit) | https://www.pexels.com/api/ |
 
-- Une seule clé de modèle de texte suffit pour commencer. **Gemini** est le plus polyvalent : il a une offre gratuite et regarde les vidéos.
-- Les **vidéos IA** (Veo, Kling...) coûtent nettement plus cher que les images animées. Commence avec les images, puis compare.
-- Le bouton **Tester** vérifie chaque clé.
+- **Gemini** est le plus polyvalent : il a une offre gratuite et regarde les vidéos d'exemple.
+- Chaque clé est vérifiée dès qu'elle est enregistrée.
 
-### 2. Voix (page « Voix ElevenLabs »)
-1. Crée une clé sur https://elevenlabs.io/app/settings/api-keys avec les accès **Text to Speech**, **Voices (lecture)** et **User (lecture)**. Ajoute **Speech to Text** si tu utilises Scribe pour la transcription.
-2. Ajoute-la dans MyIAStudio. Tu peux ajouter d'autres comptes ensuite : l'ordre de la liste fixe la priorité, et l'application bascule toute seule quand un compte n'a plus de crédits.
-3. Choisis ta voix par défaut et écoute les échantillons.
+### 2. Voix
+- **ElevenLabs** : crée une clé sur https://elevenlabs.io/app/settings/api-keys avec les accès **Text to Speech**, **Voices (lecture)** et **User (lecture)**. Ajoute **Speech to Text** si tu utilises Scribe pour les sous-titres. Colle-la dans la ligne **Voix**, puis choisis ta voix et écoute-la avec ▶.
+- **Ajouter un compte de secours** enchaîne plusieurs comptes : quand l'un n'a plus de crédits, le suivant prend le relais tout seul.
+- **OpenAI** : la même clé que pour GPT. Les sous-titres sont alors synchronisés grâce à Whisper.
 
 > ⚠️ **À savoir sur les comptes gratuits.** ElevenLabs interdit de créer plusieurs comptes gratuits pour cumuler les crédits. Ses systèmes détectent cet usage (« unusual activity ») et peuvent couper l'offre gratuite de tous les comptes concernés. L'offre gratuite est aussi réservée à un usage **non commercial** et demande de citer ElevenLabs. Pour des vidéos monétisées, prends un abonnement payant. Le multi-comptes sert alors à enchaîner plusieurs comptes payants, ou des comptes prêtés par des amis.
 
-### 3. FFmpeg (page « Réglages »)
+### 3. Vidéo
+Commence avec les **images IA animées** (Gemini ou OpenAI) : les vidéos IA (Veo, Kling...) coûtent nettement plus cher. Pexels est gratuit.
+
+### 4. FFmpeg
 - Windows et macOS : FFmpeg est déjà inclus.
-- Linux : clique sur **Télécharger automatiquement** si besoin.
+- Linux : **Plus de réglages → FFmpeg → Télécharger** si besoin.
+
+---
+
+## Créer une vidéo
+
+1. Dans le **Studio**, décris ta vidéo : sujet, réseau, durée, ton... Joins si tu veux des vidéos ou des photos d'exemple, avec le bouton image ou en les glissant dans la fenêtre.
+2. L'IA répond avec un **plan** : titre, scènes, description et hashtags. Demande des changements dans le chat jusqu'à ce qu'il te plaise.
+3. Clique sur **Générer la vidéo**, à droite. La progression s'affiche dans l'aperçu.
+4. Regarde l'**aperçu**. Au besoin, **Refaire** régénère la voix ou les visuels. Tu peux aussi demander une modification dans le chat, puis cliquer sur **Mettre à jour la vidéo**.
+5. Clique sur **Approuver la vidéo** : elle arrive dans le **Dashboard**.
+6. Dans le Dashboard, clique sur **Publier** :
+   - choisis les comptes ;
+   - vérifie le titre, la description et les hashtags (identiques partout par défaut, ou spécifiques à une plateforme) ;
+   - choisis « tout de suite » ou une date.
+
+**Historique**, en haut du chat, rouvre une ancienne conversation ; **Nouvelle vidéo** en commence une autre.
+
+Les vidéos sont enregistrées dans **Vidéos/MyIAStudio**, un sous-dossier par vidéo. Le dossier se change dans **Paramètres → Plus de réglages**.
+
+### Adapter l'IA à ta chaîne
+- **Paramètres → Plus de réglages → Instructions de l'IA** : modifie les consignes du chat (ton, structure, longueur...). Les variables `{{language}}`, `{{duration}}`, `{{format}}`... sont remplacées automatiquement, et **Rétablir l'original** restaure la version d'origine.
+- Pour une seule vidéo, dis-le simplement dans le chat.
 
 ---
 
@@ -143,7 +152,7 @@ Le **tableau de bord** affiche ce qu'il reste à configurer. Compte environ 10 m
 
 MyIAStudio n'a pas de serveur. Pour publier, chaque plateforme demande donc une **application développeur** à ton nom. C'est gratuit et à faire une seule fois.
 
-L'application te guide pas à pas dans **Publication → Applications développeur**. Le résumé ci-dessous en reprend les étapes.
+Chaque réseau a sa page dans MyIAStudio (**YouTube**, **TikTok**, **Instagram**), qui te guide pas à pas : 1. les clés API, 2. le compte, 3. les publications. Le résumé ci-dessous en reprend les étapes.
 
 ### YouTube (Google Cloud)
 1. Crée un projet sur https://console.cloud.google.com/projectcreate.
@@ -152,7 +161,7 @@ L'application te guide pas à pas dans **Publication → Applications développe
    - type **Externe** ;
    - ajoute ton adresse Gmail, et celles de tes amis, dans les **utilisateurs test**.
 4. Va dans **Identifiants → Créer un ID client OAuth** et choisis le type **Application de bureau**. Aucune URL de redirection n'est à saisir.
-5. Colle l'**ID client** et le **code secret** dans MyIAStudio, puis connecte ta chaîne (onglet **Comptes**).
+5. Colle l'**ID client** et le **code secret** sur la page **YouTube** de MyIAStudio, puis clique sur **Connecter mon compte YouTube**.
 
 À savoir :
 - Tant que le projet est « en test », la connexion expire au bout de **7 jours**. Il suffit de cliquer sur « Reconnecter ».
@@ -172,7 +181,7 @@ L'application te guide pas à pas dans **Publication → Applications développe
    ```
 
 4. Ajoute ton compte TikTok, et ceux de tes amis, comme utilisateurs cibles du **Sandbox**, ou soumets l'application à la validation.
-5. Colle la **Client key** et le **Client secret** dans MyIAStudio.
+5. Colle la **Client key** et le **Client secret** sur la page **TikTok** de MyIAStudio, puis connecte ton compte.
 
 Tant que TikTok n'a pas audité l'application, les vidéos publiées directement ne sont **visibles que par toi**. MyIAStudio bascule alors automatiquement en « Moi uniquement » et te prévient.
 
@@ -188,7 +197,7 @@ Autre option : le mode **Brouillon**. La vidéo arrive dans ta boîte TikTok et 
    ```
 
 4. En mode développement, ajoute-toi, et tes amis, dans **Rôles de l'app → Testeurs**. Chaque testeur doit accepter l'invitation.
-5. Colle l'**ID de l'app** et la **clé secrète** (Paramètres → Général) dans MyIAStudio.
+5. Colle l'**ID de l'app** et la **clé secrète** (Paramètres → Général) sur la page **Instagram** de MyIAStudio.
 6. Clique sur **Connecter via Facebook** et coche la Page reliée à ton compte Instagram.
 
 Autre option : **Avec un jeton**. Colle un jeton d'accès Instagram généré dans le tableau de bord Meta. Il est renouvelé automatiquement.
@@ -198,33 +207,7 @@ Autre option : **Avec un jeton**. Colle un jeton d'accès Instagram généré da
 | Plateforme | Ce qu'il faut à l'heure prévue |
 |---|---|
 | YouTube | Rien. La vidéo est envoyée tout de suite et YouTube la met en ligne à l'heure choisie, même si ton ordinateur est éteint (option « Programmation par YouTube », active par défaut). |
-| TikTok, Instagram | MyIAStudio doit être **ouvert ou réduit dans la zone de notification**. Fermer la fenêtre réduit l'application sans la quitter. Si l'ordinateur était éteint, les publications en retard partent au démarrage suivant. Astuce : active **Réglages → Lancer MyIAStudio au démarrage**. |
-
----
-
-## Créer une vidéo
-
-1. **Styles & références** : crée un style, ajoute tes exemples, puis clique sur **Analyser avec l'IA**.
-2. **Nouvelle vidéo** :
-   - choisis le style ;
-   - écris un ou plusieurs sujets (un par ligne) ;
-   - ajoute des consignes si besoin ;
-   - choisis le nombre de variantes ;
-   - change, si tu veux, les modèles, la voix, les visuels ou les sous-titres pour cette fois.
-3. **Validation du script** (si l'option est active) :
-   - relis et corrige les scènes : narration, description des visuels, texte à l'écran ;
-   - puis clique sur **Valider le script et générer**.
-4. La voix, les visuels, les sous-titres et le montage s'enchaînent. Depuis la fiche du projet, tu peux régénérer une scène, une étape ou les métadonnées.
-5. **Publier** :
-   - choisis les comptes ;
-   - vérifie le titre, la description et les hashtags (identiques partout par défaut, ou spécifiques à une plateforme) ;
-   - choisis « tout de suite » ou une date.
-
-Les vidéos sont enregistrées dans **Vidéos/MyIAStudio**, un sous-dossier par projet. Le dossier se change dans les réglages.
-
-### Changer de style ou de thème
-- **Page Prompts** : modifie les instructions de l'IA. Les variables `{{topic}}`, `{{style}}`, `{{duration}}`... sont remplacées automatiquement, et le bouton « Original » restaure la version d'origine.
-- **Styles** : un style par type de chaîne, chacun avec ses propres modèles, voix, visuels et sous-titres.
+| TikTok, Instagram | MyIAStudio doit être **ouvert ou réduit dans la zone de notification**. Fermer la fenêtre réduit l'application sans la quitter. Si l'ordinateur était éteint, les publications en retard partent au démarrage suivant. Astuce : active **Paramètres → Plus de réglages → Lancer au démarrage de l'ordinateur**. |
 
 ---
 
@@ -293,13 +276,13 @@ Sans ces deux étapes, l'application propose de télécharger FFmpeg au premier 
 
 ```text
 src/                     Interface React
-  pages/                 Tableau de bord, création, projets, publication, styles, prompts, modèles, voix, réglages
-  components/            Composants (UI, sélecteurs de modèles, fenêtre de publication...)
+  pages/                 Studio (chat + aperçu), Dashboard, pages YouTube / TikTok / Instagram, Paramètres
+  components/            Composants (UI, fenêtre de publication...)
   lib/                   Appels au moteur (api.ts), types, formats, données de démo (mock.ts)
 src-tauri/src/
   commands/              Commandes appelées par l'interface
-  pipeline/              Analyse des références → script → voix → visuels → sous-titres → montage
-  providers/             Claude, GPT, Gemini, ElevenLabs (multi-comptes), fal.ai, Pexels, visuels
+  pipeline/              Chat du Studio (plan, description, hashtags) → voix → visuels → sous-titres → montage
+  providers/             Claude, GPT, Gemini, ElevenLabs (multi-comptes), voix OpenAI, fal.ai, Pexels, visuels
   media/                 FFmpeg (détection, téléchargement, Ken Burns) et sous-titres ASS
   social/                OAuth, YouTube, TikTok, Instagram, planificateur des publications
   db.rs, models.rs       Base SQLite
@@ -337,7 +320,7 @@ Sur un dépôt privé, les minutes GitHub Actions sont limitées par mois, et le
 
 | Problème | Solution |
 |---|---|
-| « FFmpeg introuvable » | Réglages → FFmpeg → **Télécharger automatiquement**. |
+| « FFmpeg introuvable » | Paramètres → Plus de réglages → FFmpeg → **Télécharger**. |
 | Google : « Accès bloqué » ou « application non validée » | Ajoute ton adresse dans les utilisateurs test du projet. Sur l'écran « Google n'a pas validé cette application », clique sur **Continuer**. |
 | YouTube : la vidéo reste privée | Projet non audité : voir [YouTube](#youtube-google-cloud). |
 | YouTube : quota dépassé | Le quota se recharge chaque jour (minuit, heure du Pacifique) : clique sur **Réessayer** le lendemain. |

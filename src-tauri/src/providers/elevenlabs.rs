@@ -242,7 +242,7 @@ pub async fn pool_tts(
     let accounts = models::list_eleven(&core.db)?;
     if accounts.is_empty() {
         return Err(AppError::Msg(
-            "Aucun compte ElevenLabs configuré. Ajoute au moins une clé API dans « Voix (ElevenLabs) ».".into(),
+            "Aucun compte ElevenLabs configuré. Ajoute au moins une clé API dans « Paramètres » → Voix.".into(),
         ));
     }
     let mut skipped: Vec<String> = Vec::new();

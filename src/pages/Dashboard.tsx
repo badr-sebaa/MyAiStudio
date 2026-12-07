@@ -1,182 +1,303 @@
-import { ArrowRight, CalendarClock, CheckCircle2, Circle, Clapperboard, ExternalLink, Mic, Plus, Sparkles, TriangleAlert } from "lucide-react";
-import { Link, useNavigate } from "react-router";
-import { PlatformIcon, PostBadge, ProjectBadge, Stat, Thumb } from "../components/common";
-import { Button, Card, CardHeader, Empty, Notice, PageHeader, Spinner } from "../components/ui";
-import { api } from "../lib/api";
-import { duration, formatDate, number, relative } from "../lib/format";
-import { useAsync, useReloadOn } from "../lib/hooks";
+// Dashboard : les vidéos approuvées après l'aperçu, prêtes à publier sur YouTube, TikTok et Instagram.
+
+import clsx from "clsx";
+import { Copy, Film, FolderOpen, MessageSquareText, MoreHorizontal, Play, Send, SquareArrowOutUpRight, Trash2, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router";
+import { PlatformIcon } from "../components/common";
+import PublishDialog from "../components/PublishDialog";
+import { Button, confirmAction, IconButton, MenuItem, Modal, Notice, Popover, toast } from "../components/ui";
+import { api, errorText, fileUrl, isTauri } from "../lib/api";
+import { duration, FORMAT_SHORT, nowTs, PLATFORM_LABEL, relative, shortWhen } from "../lib/format";
+import { useReloadOn } from "../lib/hooks";
+import type { ApprovedVideo, Platform, Post, PostStatus } from "../lib/types";
+import { openInStudio } from "./Studio";
+
+const PLATFORMS: Platform[] = ["youtube", "tiktok", "instagram"];
+
+/** Publication la plus parlante par plateforme (en ligne > programmée > échec...). */
+const RANK: Record<PostStatus, number> = {
+  published: 7,
+  platform_scheduled: 6,
+  uploading: 5,
+  processing: 5,
+  scheduled: 4,
+  draft_sent: 3,
+  failed: 2,
+  cancelled: 1,
+};
+
+function postLabel(p: Post): { text: string; tone: "ok" | "info" | "warn" | "bad" | "idle" } {
+  switch (p.status) {
+    case "published":
+      return { text: "Publiée", tone: "ok" };
+    case "platform_scheduled":
+      return p.scheduledAt > nowTs() ? { text: `Programmée ${shortWhen(p.scheduledAt)}`, tone: "info" } : { text: "Publiée", tone: "ok" };
+    case "scheduled":
+      return { text: `Programmée ${shortWhen(p.scheduledAt)}`, tone: "info" };
+    case "uploading":
+    case "processing":
+      return { text: "Envoi…", tone: "info" };
+    case "draft_sent":
+      return { text: "Brouillon envoyé", tone: "warn" };
+    case "failed":
+      return { text: "Échec", tone: "bad" };
+    default:
+      return { text: "Annulée", tone: "idle" };
+  }
+}
+
+function PlatformChips({ posts, onOpen }: { posts: Post[]; onOpen: (p: Platform) => void }) {
+  const items = PLATFORMS.flatMap((platform) => {
+    const list = posts.filter((p) => p.platform === platform);
+    if (!list.length) return [];
+    return [{ platform, post: list.reduce((a, b) => (RANK[b.status] > RANK[a.status] ? b : a)) }];
+  });
+  if (!items.length) return <p className="text-[13px] text-ink-3">Pas encore publiée</p>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {items.map(({ platform, post }) => {
+        const l = postLabel(post);
+        return (
+          <button
+            key={platform}
+            type="button"
+            onClick={() => onOpen(platform)}
+            title={`${PLATFORM_LABEL[platform]} — ${post.accountName}`}
+            className={clsx(
+              "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition hover:brightness-125",
+              l.tone === "ok" && "border-emerald-400/30 bg-emerald-400/10 text-emerald-200",
+              l.tone === "info" && "border-sky-400/30 bg-sky-400/10 text-sky-200",
+              l.tone === "warn" && "border-amber-400/30 bg-amber-400/10 text-amber-200",
+              l.tone === "bad" && "border-red-400/35 bg-red-400/10 text-red-200",
+              l.tone === "idle" && "border-line-strong bg-white/5 text-ink-3",
+            )}
+          >
+            <PlatformIcon platform={platform} className="size-3.5" />
+            {l.text}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function VideoCard({ video, onPlay, onPublish, onChanged }: { video: ApprovedVideo; onPlay: () => void; onPublish: () => void; onChanged: () => void }) {
+  const navigate = useNavigate();
+  const thumb = fileUrl(video.thumbnailPath, video.updatedAt);
+  const meta = video.metadata;
+  const title = meta?.title || video.title;
+  const text = [meta?.description ?? "", (meta?.hashtags ?? []).join(" ")].filter(Boolean).join("\n\n");
+
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+    try {
+      await fn();
+      if (ok) toast(ok, "success");
+      onChanged();
+    } catch (e) {
+      toast(errorText(e), "danger");
+    }
+  };
+
+  return (
+    <article className="glass flex flex-col rounded-[26px] p-2.5">
+      <button type="button" onClick={onPlay} className="group relative aspect-[4/5] overflow-hidden rounded-[18px] bg-black/40" aria-label={`Regarder « ${title} »`}>
+        {thumb ? (
+          <>
+            <img src={thumb} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-125 object-cover opacity-45 blur-2xl" draggable={false} />
+            <img src={thumb} alt="" className="relative size-full object-contain" draggable={false} />
+          </>
+        ) : (
+          <div className="flex size-full items-center justify-center bg-gradient-to-br from-violet-900/50 via-fuchsia-900/25 to-rose-900/35">
+            <Film className="size-8 text-ink-3" />
+          </div>
+        )}
+        <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/20">
+          <span className="flex size-14 items-center justify-center rounded-full bg-black/45 ring-1 ring-white/30 backdrop-blur-md transition duration-300 ease-spring group-hover:scale-110">
+            <Play className="ml-0.5 size-6 fill-white text-white" />
+          </span>
+        </span>
+        <span className="absolute top-2.5 left-2.5 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white/90 backdrop-blur-md">
+          {FORMAT_SHORT[video.config.format] ?? video.config.format}
+        </span>
+        {video.duration != null && (
+          <span className="absolute right-2.5 bottom-2.5 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white/90 tabular-nums backdrop-blur-md">{duration(video.duration)}</span>
+        )}
+      </button>
+
+      <div className="flex flex-1 flex-col gap-2.5 px-2 pt-3.5 pb-1.5">
+        <div>
+          <h3 className="line-clamp-2 font-display text-[16px] leading-snug font-semibold text-ink" title={title}>
+            {title}
+          </h3>
+          <p className="mt-1 text-xs text-ink-3">Approuvée {relative(video.videoApprovedAt)}</p>
+        </div>
+        {meta?.description && <p className="line-clamp-2 text-[13px] leading-relaxed text-ink-2">{meta.description}</p>}
+        {meta?.hashtags && meta.hashtags.length > 0 && <p className="line-clamp-1 text-[13px] text-accent">{meta.hashtags.join(" ")}</p>}
+        <PlatformChips posts={video.posts} onOpen={(p) => navigate(`/${p}`)} />
+
+        <div className="mt-auto flex items-center gap-1.5 pt-1.5">
+          <Button variant="primary" className="flex-1" onClick={onPublish} icon={<Send className="size-4" />}>
+            Publier
+          </Button>
+          <Popover
+            side="top"
+            className="w-72"
+            trigger={(open, toggle) => (
+              <IconButton label="Plus d'actions" onClick={toggle} className={clsx("size-10 border border-line", open && "bg-white/10 text-ink")}>
+                <MoreHorizontal className="size-5" />
+              </IconButton>
+            )}
+          >
+            {(close) => (
+              <>
+                <MenuItem
+                  icon={<Copy />}
+                  onClick={() => {
+                    close();
+                    void navigator.clipboard?.writeText(text).then(() => toast("Description et hashtags copiés", "success"));
+                  }}
+                >
+                  Copier description et hashtags
+                </MenuItem>
+                <MenuItem
+                  icon={<MessageSquareText />}
+                  onClick={() => {
+                    close();
+                    openInStudio(video.id);
+                    navigate("/");
+                  }}
+                >
+                  Ouvrir dans le Studio
+                </MenuItem>
+                {isTauri && video.outputPath && (
+                  <>
+                    <MenuItem icon={<SquareArrowOutUpRight />} onClick={() => (close(), void run(() => api.openPath(video.outputPath!)))}>
+                      Ouvrir le fichier
+                    </MenuItem>
+                    <MenuItem icon={<FolderOpen />} onClick={() => (close(), void run(() => api.revealPath(video.outputPath!)))}>
+                      Afficher dans le dossier
+                    </MenuItem>
+                  </>
+                )}
+                <div className="my-1 h-px bg-line" />
+                <MenuItem
+                  icon={<Undo2 />}
+                  hint="Elle reste dans l'historique du Studio."
+                  onClick={() => {
+                    close();
+                    void run(() => api.setVideoApproved(video.id, false), "Vidéo retirée du Dashboard");
+                  }}
+                >
+                  Retirer du Dashboard
+                </MenuItem>
+                <MenuItem
+                  icon={<Trash2 />}
+                  danger
+                  onClick={async () => {
+                    close();
+                    if (await confirmAction(`Supprimer « ${title} » et ses fichiers ? Les vidéos déjà en ligne ne sont pas supprimées des réseaux.`))
+                      await run(() => api.deleteProject(video.id, true), "Vidéo supprimée");
+                  }}
+                >
+                  Supprimer la vidéo
+                </MenuItem>
+              </>
+            )}
+          </Popover>
+        </div>
+      </div>
+    </article>
+  );
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { data, error, reload } = useAsync(() => api.dashboard());
-  useReloadOn(["projects-changed", "project-updated", "posts-changed", "eleven-updated", "social-changed"], reload);
+  const [videos, setVideos] = useState<ApprovedVideo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<ApprovedVideo | null>(null);
+  const [publishing, setPublishing] = useState<ApprovedVideo | null>(null);
 
-  if (error) return <Notice tone="danger" title="Impossible de charger le tableau de bord">{error}</Notice>;
-  if (!data) return <Spinner className="m-10 size-6" />;
+  const load = useCallback(
+    () =>
+      api
+        .approvedVideos()
+        .then((v) => {
+          setVideos(v);
+          setError(null);
+        })
+        .catch((e) => setError(errorText(e))),
+    [],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useReloadOn(["projects-changed", "posts-changed", "post-finished"], () => void load());
 
-  const hasLlm = data.providers.some((p) => ["anthropic", "openai", "gemini"].includes(p));
-  const checklist = [
-    { ok: hasLlm, label: "Ajouter une clé Claude, GPT ou Gemini", to: "/models" },
-    { ok: data.elevenTotal > 0, label: "Ajouter un compte ElevenLabs (voix)", to: "/voices" },
-    { ok: data.ffmpegOk, label: "Installer FFmpeg (montage) — 1 clic", to: "/settings" },
-    { ok: data.socialAccounts > 0, label: "Connecter YouTube, TikTok ou Instagram", to: "/publishing" },
-  ];
-  const setupDone = checklist.every((c) => c.ok);
-  const voiceMinutes = Math.floor(data.elevenRemaining / 900);
+  const published = videos?.filter((v) => v.posts.some((p) => p.status === "published" || p.status === "platform_scheduled")).length ?? 0;
+  const playUrl = playing ? fileUrl(playing.outputPath, playing.updatedAt) : undefined;
 
   return (
-    <div>
-      <PageHeader
-        title="Tableau de bord"
-        subtitle="Ta chaîne de production vidéo IA : du sujet à la publication, en automatique."
-        actions={
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => navigate("/new")}>
-            Nouvelle vidéo
-          </Button>
-        }
-      />
+    <>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[30px] leading-tight font-semibold tracking-[-0.02em]">Dashboard</h1>
+          <p className="mt-1 text-ink-2">
+            {videos && videos.length > 0
+              ? `${videos.length} vidéo${videos.length > 1 ? "s" : ""} approuvée${videos.length > 1 ? "s" : ""}${published ? ` · ${published} déjà publiée${published > 1 ? "s" : ""} ou programmée${published > 1 ? "s" : ""}` : ""}. Publie-les sur YouTube, TikTok et Instagram.`
+              : "Tes vidéos approuvées après l'aperçu, prêtes à publier."}
+          </p>
+        </div>
+        <Button onClick={() => navigate("/")} icon={<MessageSquareText className="size-4" />}>
+          Créer une vidéo
+        </Button>
+      </div>
 
-      {!setupDone && (
-        <Card className="mb-6 overflow-hidden">
-          <div className="grid gap-0 md:grid-cols-[1fr_1.4fr]">
-            <div className="hero relative p-6 text-white">
-              <Sparkles className="mb-3 size-6" />
-              <h2 className="text-lg font-bold">Bienvenue dans MyIAStudio</h2>
-              <p className="mt-1 text-sm text-white/85">
-                Quatre étapes pour générer et publier ta première vidéo. Tout reste sur ton ordinateur : tes clés sont chiffrées localement.
-              </p>
-            </div>
-            <div className="flex flex-col divide-y divide-line">
-              {checklist.map((c) => (
-                <Link key={c.label} to={c.to} className="flex items-center gap-3 px-5 py-3 transition hover:bg-panel-2">
-                  {c.ok ? <CheckCircle2 className="size-5 text-ok" /> : <Circle className="size-5 text-ink-3" />}
-                  <span className={c.ok ? "text-ink-3 line-through" : "text-ink"}>{c.label}</span>
-                  {!c.ok && <ArrowRight className="ml-auto size-4 text-ink-3" />}
-                </Link>
-              ))}
-            </div>
+      {error && <Notice tone="danger">{error}</Notice>}
+
+      {videos === null && !error ? (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="glass h-[520px] animate-pulse rounded-[26px] opacity-60" />
+          ))}
+        </div>
+      ) : videos && videos.length === 0 ? (
+        <div className="glass flex flex-col items-center gap-4 rounded-[28px] px-6 py-16 text-center">
+          <div className="flex size-16 items-center justify-center rounded-[20px] bg-white/6 ring-1 ring-white/10">
+            <Film className="size-7 text-ink-2" />
           </div>
-        </Card>
+          <div>
+            <p className="font-display text-[20px] font-semibold">Aucune vidéo approuvée pour l'instant</p>
+            <p className="mx-auto mt-1.5 max-w-md text-ink-3">
+              Décris ta vidéo dans le Studio, regarde l'aperçu, puis clique sur « Approuver la vidéo » : elle arrivera ici, prête à publier.
+            </p>
+          </div>
+          <Button variant="primary" onClick={() => navigate("/")} icon={<MessageSquareText className="size-4" />}>
+            Aller au Studio
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {videos?.map((v) => (
+            <VideoCard key={v.id} video={v} onPlay={() => setPlaying(v)} onPublish={() => setPublishing(v)} onChanged={() => void load()} />
+          ))}
+        </div>
       )}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat
-          label="Vidéos"
-          value={number(data.projectsDone)}
-          hint={`${data.projectsTotal} projets · ${data.projectsRunning} en cours`}
-          icon={<Clapperboard className="size-4" />}
-        />
-        <Stat
-          label="Scripts à valider"
-          value={number(data.projectsReview)}
-          hint={data.projectsError ? `${data.projectsError} projet(s) en erreur` : "Aucune erreur"}
-          icon={data.projectsError ? <TriangleAlert className="size-4" /> : <CheckCircle2 className="size-4" />}
-          tone={data.projectsError ? "text-amber-300" : undefined}
-        />
-        <Stat
-          label="Publications programmées"
-          value={number(data.postsScheduled)}
-          hint={`${data.postsPublished} publiées · ${data.postsFailed} en échec`}
-          icon={<CalendarClock className="size-4" />}
-        />
-        <Stat
-          label="Crédits voix restants"
-          value={number(data.elevenRemaining)}
-          hint={`≈ ${voiceMinutes} min de voix · ${data.elevenUsable}/${data.elevenTotal} comptes actifs`}
-          icon={<Mic className="size-4" />}
-        />
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <Card>
-          <CardHeader
-            title="Projets récents"
-            actions={
-              <Link to="/projects" className="text-[13px] text-ink-2 hover:text-ink">
-                Tout voir →
-              </Link>
-            }
+      <Modal open={!!playing} onClose={() => setPlaying(null)} title={playing?.metadata?.title || playing?.title || ""} wide>
+        {playUrl ? (
+          <video
+            key={playUrl}
+            src={playUrl}
+            controls
+            autoPlay
+            className={clsx("mx-auto max-h-[70vh] rounded-2xl bg-black", playing?.config.format === "16:9" ? "w-full" : "h-[70vh]")}
           />
-          {data.recentProjects.length === 0 ? (
-            <Empty icon={<Clapperboard className="size-5" />} title="Aucune vidéo pour l'instant" action={<Button variant="primary" onClick={() => navigate("/new")}>Créer ma première vidéo</Button>}>
-              Donne un sujet, choisis un style de référence, et l'IA s'occupe du script, de la voix, des visuels et du montage.
-            </Empty>
-          ) : (
-            <div className="divide-y divide-line">
-              {data.recentProjects.map((p) => (
-                <Link key={p.id} to={`/projects/${p.id}`} className="flex items-center gap-4 px-5 py-3 transition hover:bg-panel-2/60">
-                  <Thumb path={p.thumbnailPath} format={p.config.format} className="w-10 shrink-0" bust={p.updatedAt} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-ink">{p.title}</p>
-                    <p className="truncate text-xs text-ink-3">
-                      {relative(p.createdAt)} · {p.config.format} · {p.duration ? duration(p.duration) : `${p.config.durationSec} s visées`}
-                    </p>
-                  </div>
-                  <ProjectBadge status={p.status} />
-                </Link>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader
-              title="Prochaines publications"
-              actions={
-                <Link to="/publishing" className="text-[13px] text-ink-2 hover:text-ink">
-                  Calendrier →
-                </Link>
-              }
-            />
-            {data.upcomingPosts.length === 0 ? (
-              <p className="px-5 py-6 text-[13px] text-ink-3">Rien de programmé. Ouvre une vidéo terminée et clique sur « Publier ».</p>
-            ) : (
-              <div className="divide-y divide-line">
-                {data.upcomingPosts.map((p) => (
-                  <div key={p.id} className="flex items-center gap-3 px-5 py-3">
-                    <PlatformIcon platform={p.platform} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium">{p.projectTitle}</p>
-                      <p className="text-xs text-ink-3">
-                        {p.accountName} · {formatDate(p.scheduledAt)}
-                      </p>
-                    </div>
-                    <span className="text-xs text-ink-2">{relative(p.scheduledAt)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-          <Card>
-            <CardHeader title="Dernières publications" />
-            {data.recentPosts.length === 0 ? (
-              <p className="px-5 py-6 text-[13px] text-ink-3">Aucune publication ces 30 derniers jours.</p>
-            ) : (
-              <div className="divide-y divide-line">
-                {data.recentPosts.map((p) => (
-                  <div key={p.id} className="flex items-center gap-3 px-5 py-3">
-                    <PlatformIcon platform={p.platform} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium">{p.projectTitle}</p>
-                      <p className="truncate text-xs text-ink-3" title={p.error ?? undefined}>
-                        {p.status === "failed" ? p.error : `${p.accountName} · ${relative(p.updatedAt)}`}
-                      </p>
-                    </div>
-                    {p.externalUrl ? (
-                      <button onClick={() => api.openUrl(p.externalUrl!)} className="text-ink-3 hover:text-ink" title="Ouvrir">
-                        <ExternalLink className="size-4" />
-                      </button>
-                    ) : (
-                      <PostBadge status={p.status} />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </div>
-      </div>
-    </div>
+        ) : (
+          <p className="py-10 text-center text-ink-3">Le fichier vidéo est introuvable.</p>
+        )}
+      </Modal>
+      {publishing && <PublishDialog project={publishing} open onClose={() => setPublishing(null)} onDone={() => void load()} />}
+    </>
   );
 }
