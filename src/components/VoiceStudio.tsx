@@ -36,27 +36,27 @@ export const VS_DOWNLOAD = "https://voicestudio.sh/fr/";
 const DEFAULT_URL = "http://127.0.0.1:3900";
 export const VS_DEFAULT_LABEL = "Voix par défaut";
 
-const AUDIO_VIDEO = ["wav", "mp3", "m4a", "aac", "ogg", "flac", "webm", "mp4", "mov", "m4v", "mkv"];
+export const AUDIO_VIDEO = ["wav", "mp3", "m4a", "aac", "ogg", "flac", "webm", "mp4", "mov", "m4v", "mkv"];
 
-const GENDERS = [
+export const GENDERS = [
   { value: "female", label: "Femme" },
   { value: "male", label: "Homme" },
 ];
-const AGES = [
+export const AGES = [
   { value: "child", label: "Enfant" },
   { value: "teenager", label: "Ado" },
   { value: "young adult", label: "Jeune adulte" },
   { value: "middle-aged", label: "Adulte" },
   { value: "elderly", label: "Senior" },
 ];
-const PITCHES = [
+export const PITCHES = [
   { value: "very low pitch", label: "Très grave" },
   { value: "low pitch", label: "Grave" },
   { value: "moderate pitch", label: "Moyenne" },
   { value: "high pitch", label: "Aiguë" },
   { value: "very high pitch", label: "Très aiguë" },
 ];
-const ACCENTS = [
+export const ACCENTS = [
   { value: "", label: "Aucun accent particulier" },
   { value: "american accent", label: "Américain" },
   { value: "british accent", label: "Britannique" },
@@ -69,7 +69,7 @@ const ACCENTS = [
   { value: "portuguese accent", label: "Portugais" },
   { value: "russian accent", label: "Russe" },
 ];
-const USE_CASES: Record<string, { label: string; icon: ReactNode }> = {
+export const USE_CASES: Record<string, { label: string; icon: ReactNode }> = {
   narration: { label: "Narration", icon: <BookOpen /> },
   conversational: { label: "Conversation", icon: <MessagesSquare /> },
   characters: { label: "Personnages", icon: <Drama /> },
@@ -78,7 +78,7 @@ const USE_CASES: Record<string, { label: string; icon: ReactNode }> = {
   advertisement: { label: "Publicité", icon: <Megaphone /> },
   informative: { label: "Éducatif", icon: <GraduationCap /> },
 };
-const LANGUAGE_FR: Record<string, string> = {
+export const LANGUAGE_FR: Record<string, string> = {
   English: "anglais",
   French: "français",
   Spanish: "espagnol",
@@ -92,7 +92,7 @@ const LANGUAGE_FR: Record<string, string> = {
   Chinese: "chinois",
 };
 
-const labelOf = (list: { value: string; label: string }[], v: string | null | undefined) => list.find((x) => x.value === v)?.label;
+export const labelOf = (list: { value: string; label: string }[], v: string | null | undefined) => list.find((x) => x.value === v)?.label;
 
 // ───────────────────────────── État et catalogue ─────────────────────────────
 
@@ -140,7 +140,7 @@ export function useVsCatalog(enabled: boolean) {
 }
 
 /** Type d'un extrait audio, d'après ses premiers octets. */
-function audioType(buf: ArrayBuffer) {
+export function audioType(buf: ArrayBuffer) {
   const b = new Uint8Array(buf.slice(0, 4));
   const tag = String.fromCharCode(...b);
   if (tag === "RIFF") return "audio/wav";
@@ -151,7 +151,7 @@ function audioType(buf: ArrayBuffer) {
 
 /** Lecture d'extraits : un seul à la fois, audio fabriqué à la demande et lu depuis la mémoire
  *  (sous Linux, le lecteur de WebKitGTK ne sait pas ouvrir les fichiers locaux). */
-function usePlayer() {
+export function usePlayer() {
   const audio = useRef<HTMLAudioElement | null>(null);
   const objectUrl = useRef<string | null>(null);
   const token = useRef(0);
@@ -165,7 +165,14 @@ function usePlayer() {
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = null;
   }, []);
-  useEffect(() => release, [release]);
+  // Fenêtre fermée : un extrait encore en chargement ne démarre pas.
+  useEffect(
+    () => () => {
+      token.current += 1;
+      release();
+    },
+    [release],
+  );
   const stop = useCallback(() => {
     token.current += 1;
     release();
@@ -206,14 +213,14 @@ function usePlayer() {
   return { current, toggle };
 }
 
-function PlayIcon({ state }: { state: "loading" | "playing" | undefined }) {
+export function PlayIcon({ state }: { state: "loading" | "playing" | undefined }) {
   if (state === "loading") return <Loader2 className="size-4 animate-spin" />;
   if (state === "playing") return <Square className="size-3.5" />;
   return <Play className="size-4" />;
 }
 
 /** Nom court d'un moteur : « VoxCPM2 (30 langs, …) » → « VoxCPM2 ». */
-function shortName(e: Pick<VsEngine, "id" | "name">) {
+export function shortName(e: Pick<VsEngine, "id" | "name">) {
   const base = e.name.replace(/\s*\(.*$/, "").trim();
   // Le moteur principal s'affiche « VoiceStudio (k2-fsa/OmniVoice, …) » : on garde le nom du modèle.
   if (!base || base === "VoiceStudio") return e.name.match(/\/([^,)]+)/)?.[1]?.trim() || e.id;
@@ -226,7 +233,7 @@ function engineLabel(e: VsEngine) {
 }
 
 /** Où tournent les voix, en mots simples. */
-function deviceLabel(device: string | null) {
+export function deviceLabel(device: string | null) {
   if (!device) return null;
   if (device.startsWith("cuda")) return "sur la carte graphique";
   if (device === "mps") return "sur la puce Apple";
@@ -314,7 +321,9 @@ export function VsFields({ voice, catalog, onChange }: { voice: VoiceSettings; c
       </Field>
       {cantClone && (
         <div className="md:col-span-3">
-          <Notice tone="warning">Le moteur {chosen ? shortName(chosen) : ""} ne sait pas reproduire une voix enregistrée. Choisis « Moteur actif » ou un moteur avec clonage.</Notice>
+          <Notice tone="warning">
+            Le moteur {chosen ? shortName(chosen) : ""} ne sait pas reproduire une voix enregistrée. Choisis « Moteur actif » ou un moteur avec clonage.
+          </Notice>
         </div>
       )}
     </>
@@ -433,25 +442,61 @@ export function VsTools({
 
 // ───────────────────────────── Fenêtres ─────────────────────────────
 
-function CloneDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (v: VsVoice) => void }) {
-  const [file, setFile] = useState("");
-  const [name, setName] = useState("");
-  const [transcript, setTranscript] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const fileName = file.split(/[\\/]/).pop() ?? "";
+export interface CloneDraft {
+  file: string;
+  name: string;
+  transcript: string;
+  consent: boolean;
+}
+
+export const EMPTY_CLONE: CloneDraft = { file: "", name: "", transcript: "", consent: false };
+
+export const canClone = (d: CloneDraft) => !!d.file && !!d.name.trim() && d.consent;
+
+/** Champs du clonage : enregistrement, nom, texte dit, accord de la personne. */
+export function CloneFields({ draft, onChange }: { draft: CloneDraft; onChange: (d: CloneDraft) => void }) {
+  const fileName = draft.file.split(/[\\/]/).pop() ?? "";
   const choose = async () => {
     const [p] = await pickFiles({
       filters: [{ name: "Audio ou vidéo", extensions: AUDIO_VIDEO }],
     });
     if (!p) return;
-    setFile(p);
-    if (!name.trim()) setName((p.split(/[\\/]/).pop() ?? "").replace(/\.[^.]+$/, "").slice(0, 40));
+    const base = (p.split(/[\\/]/).pop() ?? "").replace(/\.[^.]+$/, "").slice(0, 40);
+    onChange({ ...draft, file: p, name: draft.name.trim() ? draft.name : base });
   };
+  return (
+    <>
+      <Field label="Enregistrement">
+        <div className="flex gap-2">
+          <Input value={fileName} readOnly placeholder="Aucun fichier choisi" />
+          <Button onClick={choose} icon={<Upload className="size-4" />}>
+            Choisir
+          </Button>
+        </div>
+      </Field>
+      <Field label="Nom de la voix">
+        <Input value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} placeholder="Ex. Ma voix" maxLength={60} />
+      </Field>
+      <Field label="Ce qui est dit dans l'enregistrement (facultatif)" hint="Laisse vide : VoiceStudio l'écrit tout seul si un modèle de transcription est installé.">
+        <Textarea value={draft.transcript} onChange={(e) => onChange({ ...draft, transcript: e.target.value })} rows={3} placeholder="Texte exact de l'enregistrement" />
+      </Field>
+      <Toggle
+        checked={draft.consent}
+        onChange={(consent) => onChange({ ...draft, consent })}
+        label="C'est ma voix, ou j'ai l'accord de la personne"
+        hint="Cloner la voix de quelqu'un sans son accord est interdit."
+      />
+    </>
+  );
+}
+
+function CloneDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (v: VsVoice) => void }) {
+  const [draft, setDraft] = useState(EMPTY_CLONE);
+  const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
-      const v = await api.vsClone(name.trim(), file, transcript.trim());
+      const v = await api.vsClone(draft.name.trim(), draft.file, draft.transcript.trim());
       toast(`Voix « ${v.name} » clonée et choisie ✔`, "success");
       onCreated(v);
       onClose();
@@ -471,61 +516,90 @@ function CloneDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (
           <Button variant="ghost" onClick={onClose}>
             Annuler
           </Button>
-          <Button variant="primary" loading={busy} disabled={!file || !name.trim() || !consent} onClick={save}>
+          <Button variant="primary" loading={busy} disabled={!canClone(draft)} onClick={save}>
             Cloner la voix
           </Button>
         </>
       }
     >
       <div className="grid gap-4">
-        <p className="text-[14px] leading-relaxed text-ink-2">
-          VoiceStudio imite la voix d'un enregistrement. Le mieux : <strong className="text-ink">10 à 30 secondes</strong>, une seule personne qui parle, sans musique.
-          Une vidéo marche aussi.
-        </p>
-        <Field label="Enregistrement">
-          <div className="flex gap-2">
-            <Input value={fileName} readOnly placeholder="Aucun fichier choisi" />
-            <Button onClick={choose} icon={<Upload className="size-4" />}>
-              Choisir
-            </Button>
-          </div>
-        </Field>
-        <Field label="Nom de la voix">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Ma voix" maxLength={60} />
-        </Field>
-        <Field label="Ce qui est dit dans l'enregistrement (facultatif)" hint="Laisse vide : VoiceStudio l'écrit tout seul si un modèle de transcription est installé.">
-          <Textarea value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={3} placeholder="Texte exact de l'enregistrement" />
-        </Field>
-        <Toggle
-          checked={consent}
-          onChange={setConsent}
-          label="C'est ma voix, ou j'ai l'accord de la personne"
-          hint="Cloner la voix de quelqu'un sans son accord est interdit."
-        />
+        <CloneIntro />
+        <CloneFields draft={draft} onChange={setDraft} />
       </div>
     </Modal>
   );
 }
 
+export function CloneIntro() {
+  return (
+    <p className="text-[14px] leading-relaxed text-ink-2">
+      VoiceStudio imite la voix d'un enregistrement. Le mieux : <strong className="text-ink">10 à 30 secondes</strong>, une seule personne qui parle, sans musique. Une
+      vidéo marche aussi.
+    </p>
+  );
+}
+
+export interface DesignDraft {
+  name: string;
+  gender: string;
+  age: string;
+  pitch: string;
+  whisper: boolean;
+  accent: string;
+}
+
+export const EMPTY_DESIGN: DesignDraft = { name: "", gender: "female", age: "young adult", pitch: "moderate pitch", whisper: false, accent: "" };
+
+/** Description envoyée au moteur (mêmes mots que VoiceStudio). */
+export const designInstruct = (d: DesignDraft) => [d.gender, d.age, d.pitch, d.whisper && "whisper", d.accent].filter(Boolean).join(", ");
+
+/** Nom proposé pour une voix décrite : « Femme jeune adulte ». */
+export const designSuggestedName = (d: DesignDraft) => [labelOf(GENDERS, d.gender), labelOf(AGES, d.age)?.toLowerCase()].filter(Boolean).join(" ");
+
+/** Un moteur installé sait-il créer une voix par description ? */
+export const canDesignWith = (engines: VsEngine[]) => engines.length === 0 || engines.some((e) => e.design && e.available);
+
+/** Champs de la création de voix : nom, genre, âge, hauteur, accent, chuchotement. */
+export function DesignFields({ draft, onChange }: { draft: DesignDraft; onChange: (d: DesignDraft) => void }) {
+  const suggested = designSuggestedName(draft);
+  return (
+    <>
+      <Field label="Nom de la voix">
+        <Input
+          value={draft.name}
+          onChange={(e) => onChange({ ...draft, name: e.target.value })}
+          placeholder={suggested ? `Ex. ${suggested}` : "Ex. Narratrice"}
+          maxLength={60}
+        />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Genre">
+          <Select value={draft.gender} onChange={(e) => onChange({ ...draft, gender: e.target.value })} options={GENDERS} />
+        </Field>
+        <Field label="Âge">
+          <Select value={draft.age} onChange={(e) => onChange({ ...draft, age: e.target.value })} options={AGES} />
+        </Field>
+        <Field label="Hauteur">
+          <Select value={draft.pitch} onChange={(e) => onChange({ ...draft, pitch: e.target.value })} options={PITCHES} />
+        </Field>
+      </div>
+      <Field label="Accent" hint="Un accent s'entend surtout quand la voix parle anglais.">
+        <Select value={draft.accent} onChange={(e) => onChange({ ...draft, accent: e.target.value })} options={ACCENTS} />
+      </Field>
+      <Toggle checked={draft.whisper} onChange={(whisper) => onChange({ ...draft, whisper })} label="Voix chuchotée" />
+    </>
+  );
+}
+
 function DesignDialog({ engines, onClose, onCreated }: { engines: VsEngine[]; onClose: () => void; onCreated: (v: VsVoice) => void }) {
-  const [name, setName] = useState("");
-  const [gender, setGender] = useState("female");
-  const [age, setAge] = useState("young adult");
-  const [pitch, setPitch] = useState("moderate pitch");
-  const [whisper, setWhisper] = useState(false);
-  const [accent, setAccent] = useState("");
+  const [draft, setDraft] = useState(EMPTY_DESIGN);
   const [busy, setBusy] = useState(false);
-  const canDesign = engines.length === 0 || engines.some((e) => e.design && e.available);
+  const canDesign = canDesignWith(engines);
   const save = async () => {
     setBusy(true);
     try {
-      const v = await api.vsDesign(name.trim(), {
-        gender,
-        age,
-        pitch,
-        whisper,
-        accent,
-      });
+      const { name, ...choice } = draft;
+      const v = await api.vsDesign(name.trim(), choice);
       toast(`Voix « ${v.name} » créée et choisie ✔`, "success");
       onCreated(v);
       onClose();
@@ -535,7 +609,6 @@ function DesignDialog({ engines, onClose, onCreated }: { engines: VsEngine[]; on
       setBusy(false);
     }
   };
-  const suggested = [labelOf(GENDERS, gender), labelOf(AGES, age)?.toLowerCase()].filter(Boolean).join(" ");
   return (
     <Modal
       open
@@ -546,7 +619,7 @@ function DesignDialog({ engines, onClose, onCreated }: { engines: VsEngine[]; on
           <Button variant="ghost" onClick={onClose}>
             Annuler
           </Button>
-          <Button variant="primary" loading={busy} disabled={!name.trim()} onClick={save}>
+          <Button variant="primary" loading={busy} disabled={!draft.name.trim()} onClick={save}>
             Créer la voix
           </Button>
         </>
@@ -554,34 +627,34 @@ function DesignDialog({ engines, onClose, onCreated }: { engines: VsEngine[]; on
     >
       <div className="grid gap-4">
         <p className="text-[14px] leading-relaxed text-ink-2">Décris la voix : VoiceStudio la fabrique, sans enregistrement.</p>
-        {!canDesign && (
-          <Notice tone="warning">Aucun moteur de création de voix n'est installé dans VoiceStudio. Installe OmniVoice depuis la bibliothèque de VoiceStudio.</Notice>
-        )}
-        <Field label="Nom de la voix">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={suggested ? `Ex. ${suggested}` : "Ex. Narratrice"} maxLength={60} />
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Genre">
-            <Select value={gender} onChange={(e) => setGender(e.target.value)} options={GENDERS} />
-          </Field>
-          <Field label="Âge">
-            <Select value={age} onChange={(e) => setAge(e.target.value)} options={AGES} />
-          </Field>
-          <Field label="Hauteur">
-            <Select value={pitch} onChange={(e) => setPitch(e.target.value)} options={PITCHES} />
-          </Field>
-        </div>
-        <Field label="Accent" hint="Un accent s'entend surtout quand la voix parle anglais.">
-          <Select value={accent} onChange={(e) => setAccent(e.target.value)} options={ACCENTS} />
-        </Field>
-        <Toggle checked={whisper} onChange={setWhisper} label="Voix chuchotée" />
+        {!canDesign && <NoDesignEngine />}
+        <DesignFields draft={draft} onChange={setDraft} />
         <p className="text-xs leading-relaxed text-ink-3">Pour une voix française très naturelle, le clonage donne en général un meilleur résultat.</p>
       </div>
     </Modal>
   );
 }
 
+export function NoDesignEngine() {
+  return <Notice tone="warning">Aucun moteur de création de voix n'est installé dans VoiceStudio. Installe OmniVoice depuis la bibliothèque de VoiceStudio.</Notice>;
+}
+
 function LibraryDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (v: VsVoice) => void }) {
+  return (
+    <Modal open onClose={onClose} wide title="Voix prêtes à l'emploi">
+      <Gallery
+        onAdded={(v) => {
+          toast(`Voix « ${v.name} » ajoutée à tes voix et choisie ✔`, "success");
+          onCreated(v);
+          onClose();
+        }}
+      />
+    </Modal>
+  );
+}
+
+/** Voix prêtes à l'emploi de VoiceStudio : recherche, filtres, écoute, ajout aux voix. */
+export function Gallery({ onAdded }: { onAdded: (v: VsVoice) => void }) {
   const [q, setQ] = useState("");
   const [gender, setGender] = useState("");
   const [age, setAge] = useState("");
@@ -621,10 +694,7 @@ function LibraryDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
   const use = async (a: VsArchetype) => {
     setUsing(a.id);
     try {
-      const v = await api.vsUseArchetype(a.id, a.name);
-      toast(`Voix « ${v.name} » ajoutée à tes voix et choisie ✔`, "success");
-      onCreated(v);
-      onClose();
+      onAdded(await api.vsUseArchetype(a.id, a.name));
     } catch (e) {
       toast(errorText(e), "danger");
     } finally {
@@ -634,73 +704,71 @@ function LibraryDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
 
   const items = page?.items ?? [];
   return (
-    <Modal open onClose={onClose} wide title="Voix prêtes à l'emploi">
-      <div className="grid gap-4">
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="relative min-w-52 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher (en anglais : narrator, calm, british…)" className="pl-9" />
-          </div>
-          <div className="w-40">
-            <Select value={gender} onChange={(e) => setGender(e.target.value)} options={[{ value: "", label: "Tous les genres" }, ...GENDERS]} />
-          </div>
-          <div className="w-40">
-            <Select value={age} onChange={(e) => setAge(e.target.value)} options={[{ value: "", label: "Tous les âges" }, ...AGES]} />
-          </div>
-          <Toggle checked={all} onChange={setAll} label="Toutes les voix" />
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="relative min-w-52 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher (en anglais : narrator, calm, british…)" className="pl-9" />
         </div>
-        {error && <Notice tone="danger">{error}</Notice>}
-        {!error && page && items.length === 0 && <p className="py-8 text-center text-[14px] text-ink-3">Aucune voix ne correspond.</p>}
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((a) => {
-            const uc = USE_CASES[a.useCase];
-            const facets = [labelOf(GENDERS, a.gender), labelOf(AGES, a.age), a.whisper && "chuchotée"].filter(Boolean).join(" · ");
-            const play = player.current?.key === a.id ? player.current.state : undefined;
-            return (
-              <div key={a.id} className="tile flex flex-col gap-2 rounded-2xl p-3">
-                <div className="flex items-start gap-2.5">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/14 text-accent [&_svg]:size-4">{uc?.icon ?? <Mic />}</span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[14px] font-medium text-ink" title={a.name}>
-                      {a.name}
-                    </p>
-                    <p className="truncate text-xs text-ink-3">{[uc?.label, facets].filter(Boolean).join(" — ")}</p>
-                  </div>
-                </div>
-                <div className="mt-auto flex items-center gap-1.5">
-                  <IconButton
-                    label={play === "playing" ? "Arrêter" : "Écouter"}
-                    className="size-8 border border-line"
-                    onClick={() => void player.toggle(a.id, () => api.vsArchetypePreview(a.id))}
-                  >
-                    <PlayIcon state={play} />
-                  </IconButton>
-                  {a.language && <span className="text-xs text-ink-3">extrait en {LANGUAGE_FR[a.language] ?? a.language}</span>}
-                  <Button size="sm" variant="primary" className="ml-auto" loading={using === a.id} disabled={!!using} onClick={() => void use(a)}>
-                    Utiliser
-                  </Button>
+        <div className="w-40">
+          <Select value={gender} onChange={(e) => setGender(e.target.value)} options={[{ value: "", label: "Tous les genres" }, ...GENDERS]} />
+        </div>
+        <div className="w-40">
+          <Select value={age} onChange={(e) => setAge(e.target.value)} options={[{ value: "", label: "Tous les âges" }, ...AGES]} />
+        </div>
+        <Toggle checked={all} onChange={setAll} label="Toutes les voix" />
+      </div>
+      {error && <Notice tone="danger">{error}</Notice>}
+      {!error && page && items.length === 0 && <p className="py-8 text-center text-[14px] text-ink-3">Aucune voix ne correspond.</p>}
+      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((a) => {
+          const uc = USE_CASES[a.useCase];
+          const facets = [labelOf(GENDERS, a.gender), labelOf(AGES, a.age), a.whisper && "chuchotée"].filter(Boolean).join(" · ");
+          const play = player.current?.key === a.id ? player.current.state : undefined;
+          return (
+            <div key={a.id} className="tile flex flex-col gap-2 rounded-2xl p-3">
+              <div className="flex items-start gap-2.5">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/14 text-accent [&_svg]:size-4">{uc?.icon ?? <Mic />}</span>
+                <div className="min-w-0">
+                  <p className="truncate text-[14px] font-medium text-ink" title={a.name}>
+                    {a.name}
+                  </p>
+                  <p className="truncate text-xs text-ink-3">{[uc?.label, facets].filter(Boolean).join(" — ")}</p>
                 </div>
               </div>
-            );
-          })}
-        </div>
-        {loading && !items.length && (
-          <div className="flex justify-center py-8">
-            <Loader2 className="size-5 animate-spin text-ink-3" />
-          </div>
-        )}
-        {page && items.length < page.total && (
-          <div className="flex justify-center">
-            <Button size="sm" loading={loading} onClick={() => void load(items.length)}>
-              Afficher plus ({page.total - items.length})
-            </Button>
-          </div>
-        )}
-        <p className="text-xs leading-relaxed text-ink-3">
-          Ces voix sont créées par description (moteur OmniVoice) et parlent toutes les langues de tes vidéos. Le premier extrait peut prendre quelques secondes.
-        </p>
+              <div className="mt-auto flex items-center gap-1.5">
+                <IconButton
+                  label={play === "playing" ? "Arrêter" : "Écouter"}
+                  className="size-8 border border-line"
+                  onClick={() => void player.toggle(a.id, () => api.vsArchetypePreview(a.id))}
+                >
+                  <PlayIcon state={play} />
+                </IconButton>
+                {a.language && <span className="text-xs text-ink-3">extrait en {LANGUAGE_FR[a.language] ?? a.language}</span>}
+                <Button size="sm" variant="primary" className="ml-auto" loading={using === a.id} disabled={!!using} onClick={() => void use(a)}>
+                  Ajouter
+                </Button>
+              </div>
+            </div>
+          );
+        })}
       </div>
-    </Modal>
+      {loading && !items.length && (
+        <div className="flex justify-center py-8">
+          <Loader2 className="size-5 animate-spin text-ink-3" />
+        </div>
+      )}
+      {page && items.length < page.total && (
+        <div className="flex justify-center">
+          <Button size="sm" loading={loading} onClick={() => void load(items.length)}>
+            Afficher plus ({page.total - items.length})
+          </Button>
+        </div>
+      )}
+      <p className="text-xs leading-relaxed text-ink-3">
+        Ces voix sont créées par description (moteur OmniVoice) et parlent toutes les langues de tes vidéos. Le premier extrait peut prendre quelques secondes.
+      </p>
+    </div>
   );
 }
 

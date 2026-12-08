@@ -3,6 +3,16 @@
 //! (http://127.0.0.1:3900 par défaut, aucune clé nécessaire sur le même ordinateur) pour
 //! la voix off avec minutage (sous-titres synchronisés), le clonage, la création de voix,
 //! les voix prêtes à l'emploi et la transcription.
+//!
+//! L'onglet VoiceStudio (usage seul, hors vidéo) s'appuie aussi sur `tools` (synthèse libre,
+//! historique, outils), `jobs` (travaux longs suivis en direct) et `dub` (doublage d'une vidéo).
+
+pub mod dub;
+pub mod jobs;
+pub mod tools;
+
+#[cfg(test)]
+mod fake;
 
 use super::elevenlabs::{self, TtsOutput};
 use super::Transcript;
@@ -567,6 +577,8 @@ pub struct DesignChoice {
     pub whisper: bool,
     /// american accent, british accent... (s'entend surtout en anglais)
     pub accent: String,
+    /// Graine de l'essai écouté : la voix enregistrée sonne comme cet essai.
+    pub seed: Option<i64>,
 }
 
 const GENDERS: [&str; 2] = ["male", "female"];
@@ -628,12 +640,15 @@ pub async fn design_voice(core: &Core, name: &str, choice: &DesignChoice) -> App
         bail!("Choisis au moins le genre ou l'âge de la voix.");
     }
     let (http, c) = ready(core).await?;
-    let form = reqwest::multipart::Form::new()
+    let mut form = reqwest::multipart::Form::new()
         .text("name", name.to_string())
         .text("kind", "design")
         .text("language", "Auto")
         .text("vd_states", states.to_string())
         .text("instruct", instruct);
+    if let Some(seed) = choice.seed {
+        form = form.text("seed", seed.to_string());
+    }
     let rb = req(&http, &c, Method::POST, "/profiles").multipart(form).timeout(Duration::from_secs(300));
     let p = json_of(send(&c, rb).await?).await?;
     voice_from_profile(&p, name)
@@ -809,9 +824,9 @@ pub async fn transcribe(core: &Core, path: &Path, language: Option<&str>) -> App
 
 #[cfg(test)]
 mod tests {
+    use super::fake::*;
     use super::*;
-    use std::sync::{Arc, Mutex};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use std::sync::Arc;
 
     #[test]
     fn urls_and_ports() {
@@ -864,6 +879,7 @@ mod tests {
             pitch: "".into(),
             whisper: true,
             accent: "martian accent".into(),
+            seed: None,
         });
         assert_eq!(instruct, "female, young adult, whisper");
         assert_eq!(states["Gender"], "female");
@@ -919,80 +935,6 @@ mod tests {
         assert_eq!(page.total, 312);
         assert_eq!(page.items[0].gender.as_deref(), Some("female"));
         assert!(page.items[0].featured);
-    }
-
-    // ── Faux serveur VoiceStudio (mêmes formes de réponse que la v0.5.10) ──
-
-    #[derive(Debug, Clone)]
-    struct Seen {
-        method: String,
-        path: String,
-        headers: String,
-        body: Vec<u8>,
-    }
-
-    type Handler = Arc<dyn Fn(&Seen) -> (u16, String) + Send + Sync>;
-
-    async fn read_request(sock: &mut tokio::net::TcpStream) -> Option<Seen> {
-        let mut buf = Vec::new();
-        let mut chunk = [0u8; 8192];
-        let head_end = loop {
-            let n = sock.read(&mut chunk).await.ok()?;
-            if n == 0 {
-                return None;
-            }
-            buf.extend_from_slice(&chunk[..n]);
-            if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                break p + 4;
-            }
-        };
-        let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
-        let mut lines = head.lines();
-        let first: Vec<&str> = lines.next()?.split(' ').collect();
-        let lower = head.to_lowercase();
-        let len: usize = lower
-            .lines()
-            .find_map(|l| l.strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
-            .unwrap_or(0);
-        let mut body = buf[head_end..].to_vec();
-        while body.len() < len {
-            let n = sock.read(&mut chunk).await.ok()?;
-            if n == 0 {
-                break;
-            }
-            body.extend_from_slice(&chunk[..n]);
-        }
-        Some(Seen { method: first[0].into(), path: first.get(1)?.to_string(), headers: lower, body })
-    }
-
-    async fn fake_server(handler: Handler) -> (String, Arc<Mutex<Vec<Seen>>>) {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
-        let log = seen.clone();
-        tokio::spawn(async move {
-            loop {
-                let Ok((mut sock, _)) = listener.accept().await else { break };
-                let handler = handler.clone();
-                let log = log.clone();
-                tokio::spawn(async move {
-                    if let Some(r) = read_request(&mut sock).await {
-                        let (code, body) = handler(&r);
-                        log.lock().unwrap().push(r);
-                        let resp = format!(
-                            "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                            body.len()
-                        );
-                        let _ = sock.write_all(resp.as_bytes()).await;
-                    }
-                });
-            }
-        });
-        (format!("http://{addr}"), seen)
-    }
-
-    fn test_client() -> reqwest::Client {
-        reqwest::Client::builder().no_proxy().build().unwrap()
     }
 
     #[tokio::test]
