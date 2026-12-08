@@ -199,8 +199,14 @@ pub async fn list_models(state: St<'_>, provider: String, kind: String) -> AppRe
         ("veo", _) | ("gemini", "video") => gemini::list_models(&state, "video").await?,
         ("openai_image", _) | ("openai", "image") => openai::list_models(&state, "image").await?,
         ("openai", "transcription") => openai::list_models(&state, "transcription").await?,
+        ("openai", "voice") => {
+            openai::TTS_MODELS.iter().map(|(id, name)| ModelInfo { id: (*id).into(), name: (*name).into() }).collect()
+        }
         ("fal", _) => fal::SUGGESTED.iter().map(|(id, name)| ModelInfo { id: (*id).into(), name: (*name).into() }).collect(),
         ("elevenlabs", _) => elevenlabs::list_models(&state).await?,
+        ("openai_voice", _) => {
+            openai::TTS_VOICES.iter().map(|v| ModelInfo { id: (*v).into(), name: (*v).into() }).collect()
+        }
         _ => Vec::new(),
     };
     Ok(list)

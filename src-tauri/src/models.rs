@@ -125,7 +125,10 @@ pub struct Project {
     pub topic: String,
     /// draft | queued | running | review | done | error | cancelled
     pub status: String,
+    /// Script validé (la génération peut aller jusqu'au bout).
     pub approved: bool,
+    /// Vidéo approuvée après l'aperçu (présente dans le Dashboard).
+    pub video_approved_at: Option<i64>,
     pub config: ProjectConfig,
     pub metadata: Option<Metadata>,
     pub dir: String,
@@ -147,6 +150,7 @@ fn row_project(r: &Row) -> rusqlite::Result<Project> {
         topic: r.get("topic")?,
         status: r.get("status")?,
         approved: r.get::<_, i64>("approved")? != 0,
+        video_approved_at: r.get("video_approved_at")?,
         config: serde_json::from_str(&cfg).unwrap_or_default(),
         metadata: meta.and_then(|m| serde_json::from_str(&m).ok()),
         dir: r.get("dir")?,
@@ -220,6 +224,17 @@ pub fn set_project_approved(db: &Db, id: &str, approved: bool) -> AppResult<()> 
     Ok(())
 }
 
+/// Approuve (ou retire du Dashboard) la vidéo finale.
+pub fn set_video_approved(db: &Db, id: &str, approved: bool) -> AppResult<()> {
+    db.with(|c| {
+        c.execute(
+            "UPDATE projects SET video_approved_at = CASE WHEN ?2 THEN ?3 ELSE NULL END, updated_at = ?3 WHERE id = ?1",
+            params![id, approved, now()],
+        )
+    })?;
+    Ok(())
+}
+
 pub fn set_project_script(db: &Db, id: &str, title: &str, script_json: &str, meta: &Metadata) -> AppResult<()> {
     let m = serde_json::to_string(meta)?;
     db.with(|c| {
@@ -265,6 +280,82 @@ pub fn set_project_output(db: &Db, id: &str, output: Option<&str>, thumb: Option
 
 pub fn delete_project(db: &Db, id: &str) -> AppResult<()> {
     db.with(|c| c.execute("DELETE FROM projects WHERE id = ?1", params![id]))?;
+    Ok(())
+}
+
+// ───────────────────────────── Chat du Studio ─────────────────────────────
+
+/// Média joint à un message (vidéo ou image d'exemple, audio, texte).
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Attachment {
+    pub path: String,
+    /// video | image | audio | text
+    pub kind: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessage {
+    pub id: i64,
+    pub project_id: String,
+    /// user | assistant
+    pub role: String,
+    pub content: String,
+    pub attachments: Vec<Attachment>,
+    /// Plan de vidéo proposé par l'IA (titre, scènes, description, hashtags...).
+    pub plan: Option<Value>,
+    pub created_at: i64,
+}
+
+fn row_chat(r: &Row) -> rusqlite::Result<ChatMessage> {
+    let att: String = r.get("attachments_json")?;
+    let plan: Option<String> = r.get("plan_json")?;
+    Ok(ChatMessage {
+        id: r.get("id")?,
+        project_id: r.get("project_id")?,
+        role: r.get("role")?,
+        content: r.get("content")?,
+        attachments: serde_json::from_str(&att).unwrap_or_default(),
+        plan: plan.and_then(|p| serde_json::from_str(&p).ok()),
+        created_at: r.get("created_at")?,
+    })
+}
+
+pub fn add_chat_message(
+    db: &Db,
+    project_id: &str,
+    role: &str,
+    content: &str,
+    attachments: &[Attachment],
+    plan: Option<&Value>,
+) -> AppResult<i64> {
+    let att = serde_json::to_string(attachments)?;
+    let plan = plan.map(|p| p.to_string());
+    db.with(|c| {
+        c.execute(
+            "INSERT INTO chat_messages (project_id, role, content, attachments_json, plan_json, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![project_id, role, content, att, plan, now()],
+        )?;
+        Ok(c.last_insert_rowid())
+    })
+}
+
+pub fn list_chat_messages(db: &Db, project_id: &str) -> AppResult<Vec<ChatMessage>> {
+    db.with(|c| {
+        let mut st = c.prepare("SELECT * FROM chat_messages WHERE project_id = ?1 ORDER BY id")?;
+        let rows = st.query_map(params![project_id], row_chat)?;
+        rows.collect()
+    })
+}
+
+/// Met à jour le plan affiché dans un message (ex. nouvelle description / nouveaux hashtags).
+pub fn set_chat_plan(db: &Db, message_id: i64, plan: &Value) -> AppResult<()> {
+    db.with(|c| {
+        c.execute("UPDATE chat_messages SET plan_json = ?2 WHERE id = ?1", params![message_id, plan.to_string()])
+    })?;
     Ok(())
 }
 
@@ -973,6 +1064,29 @@ mod tests {
         assert!(s[0].visual_path.is_none());
         delete_project(&db, "p1").unwrap();
         assert!(list_scenes(&db, "p1").unwrap().is_empty());
+    }
+
+    #[test]
+    fn chat_messages_and_video_approval() {
+        let db = Db::memory().unwrap();
+        let cfg = ProjectConfig::default();
+        insert_project(&db, NewProject { id: "p1", style_id: None, title: "T", topic: "sujet", config: &cfg, dir: "/tmp/x" }).unwrap();
+        let att = vec![Attachment { path: "/a.png".into(), kind: "image".into(), name: "a.png".into() }];
+        add_chat_message(&db, "p1", "user", "Une vidéo sur les chats", &att, None).unwrap();
+        let plan = serde_json::json!({"title": "Chats"});
+        let id = add_chat_message(&db, "p1", "assistant", "Voici un plan", &[], Some(&plan)).unwrap();
+        set_chat_plan(&db, id, &serde_json::json!({"title": "Chats !"})).unwrap();
+        let msgs = list_chat_messages(&db, "p1").unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0].attachments, att);
+        assert_eq!(msgs[1].plan.as_ref().unwrap()["title"], "Chats !");
+        assert!(get_project(&db, "p1").unwrap().video_approved_at.is_none());
+        set_video_approved(&db, "p1", true).unwrap();
+        assert!(get_project(&db, "p1").unwrap().video_approved_at.is_some());
+        set_video_approved(&db, "p1", false).unwrap();
+        assert!(get_project(&db, "p1").unwrap().video_approved_at.is_none());
+        delete_project(&db, "p1").unwrap();
+        assert!(list_chat_messages(&db, "p1").unwrap().is_empty());
     }
 
     #[test]

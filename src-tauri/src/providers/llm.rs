@@ -34,7 +34,7 @@ pub fn resolve(core: &Core, wanted: &ModelRef) -> AppResult<(ModelRef, Option<St
             return Ok((m, Some(note)));
         }
     }
-    bail!("Aucune clé d'IA configurée. Ajoute une clé Claude, OpenAI ou Gemini dans « Modèles IA & clés ».")
+    bail!("Aucune clé d'IA configurée. Ajoute une clé Claude, OpenAI ou Gemini dans « Paramètres » → Script et idée de vidéo.")
 }
 
 pub async fn generate(core: &Core, m: &ModelRef, req: &LlmRequest) -> AppResult<String> {

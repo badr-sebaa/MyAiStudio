@@ -31,7 +31,7 @@ pub fn build_input(template: &str, prompt: &str, aspect: &str, duration: &str, n
         .replace("{{duration}}", &json_escape_inner(duration))
         .replace("{{negative_prompt}}", &json_escape_inner(negative));
     serde_json::from_str(&filled)
-        .map_err(|e| AppError::Msg(format!("Gabarit fal.ai invalide (JSON) : {e}. Vérifie-le dans Modèles IA.")))
+        .map_err(|e| AppError::Msg(format!("Gabarit fal.ai invalide (JSON) : {e}. Vérifie-le dans Paramètres → Plus de réglages.")))
 }
 
 /// Cherche l'URL du média produit dans une réponse fal.ai (formats variables selon les modèles).

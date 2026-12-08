@@ -1,4 +1,4 @@
-//! OpenAI — Responses API (texte), Images API, transcription Whisper.
+//! OpenAI — Responses API (texte), Images API, synthèse vocale, transcription Whisper.
 //! Note : l'API vidéo Sora a été fermée par OpenAI le 24/09/2026, elle n'est donc pas proposée.
 
 use super::{LlmRequest, ModelInfo, Part, Transcript, Word};
@@ -139,6 +139,42 @@ pub async fn generate_image(core: &Core, model: &str, prompt: &str, format: &str
         return Ok(bytes.to_vec());
     }
     bail!("OpenAI Images : aucune image renvoyée")
+}
+
+/// Voix proposées par l'API de synthèse vocale (les modèles « tts-1 » n'ont que les 9 premières).
+pub const TTS_VOICES: &[&str] =
+    &["alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "ballad", "verse", "marin", "cedar"];
+
+pub const TTS_MODELS: &[(&str, &str)] = &[
+    ("gpt-4o-mini-tts", "GPT-4o mini TTS (expressif)"),
+    ("tts-1-hd", "TTS-1 HD"),
+    ("tts-1", "TTS-1 (rapide)"),
+];
+
+/// Synthèse vocale (MP3). `speed` n'est accepté que par les modèles « tts-1 ».
+pub async fn speech(core: &Core, model: &str, voice: &str, text: &str, speed: f32) -> AppResult<Vec<u8>> {
+    let key = core.require_secret("openai", "OpenAI")?;
+    let model = if model.trim().is_empty() { "gpt-4o-mini-tts" } else { model.trim() };
+    let voice = if voice.trim().is_empty() { "alloy" } else { voice.trim() };
+    let mut body = json!({ "model": model, "voice": voice, "input": text, "response_format": "mp3" });
+    if model.starts_with("tts-1") {
+        body["speed"] = json!(speed.clamp(0.25, 4.0));
+    } else {
+        body["instructions"] = json!("Voix off naturelle et énergique pour une vidéo courte sur les réseaux sociaux.");
+    }
+    let resp = core
+        .http
+        .post(format!("{API}/audio/speech"))
+        .bearer_auth(key)
+        .json(&body)
+        .timeout(Duration::from_secs(180))
+        .send()
+        .await?;
+    let bytes = check_response(resp, "OpenAI (voix)").await?.bytes().await?;
+    if bytes.is_empty() {
+        bail!("OpenAI a renvoyé un audio vide");
+    }
+    Ok(bytes.to_vec())
 }
 
 /// Transcription Whisper avec horodatage par mot.

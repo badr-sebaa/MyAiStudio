@@ -6,7 +6,7 @@ use crate::error::AppResult;
 use crate::models::{self, LogLine, Metadata, NewProject, Post, Project, Scene, Step};
 use crate::pipeline::{self, script};
 use crate::settings::{Overrides, ProjectConfig};
-use crate::util::{new_id, now, short, slugify};
+use crate::util::{new_id, now, short};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -33,14 +33,7 @@ fn one() -> u32 {
 }
 
 fn project_dir(state: &St<'_>, topic: &str, id: &str) -> AppResult<String> {
-    let date = chrono::Local::now().format("%Y-%m-%d");
-    let mut slug = slugify(topic);
-    if slug.is_empty() {
-        slug = "video".into();
-    }
-    let dir = state.output_dir().join(format!("{date}_{slug}_{}", short(id)));
-    std::fs::create_dir_all(dir.join("scenes"))?;
-    Ok(dir.to_string_lossy().into())
+    pipeline::chat::project_dir(state, topic, id)
 }
 
 #[tauri::command]

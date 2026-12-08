@@ -23,7 +23,7 @@ pub const REDIRECT_PORT: u16 = 3455;
 fn client(core: &Core) -> AppResult<(String, String)> {
     let key = core.settings().oauth.tiktok_client_key.trim().to_string();
     if key.is_empty() {
-        bail!("Renseigne la « Client key » TikTok dans « Publication » → « Applications développeur ».");
+        bail!("Renseigne la « Client key » sur la page « TikTok » → Clés API.");
     }
     let secret = core.require_secret(CLIENT_SECRET, "Client secret TikTok")?;
     Ok((key, secret))

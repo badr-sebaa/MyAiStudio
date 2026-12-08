@@ -68,7 +68,12 @@ impl Core {
 
     pub fn require_secret(&self, name: &str, label: &str) -> AppResult<String> {
         self.secret(name).ok_or_else(|| {
-            AppError::Msg(format!("Clé manquante : {label}. Ajoute-la dans « Modèles IA & clés ».",))
+            let place = if name.starts_with("oauth:") {
+                "sur la page du réseau (YouTube, TikTok ou Instagram) → Clés API"
+            } else {
+                "dans « Paramètres »"
+            };
+            AppError::Msg(format!("Clé manquante : {label}. Ajoute-la {place}."))
         })
     }
 

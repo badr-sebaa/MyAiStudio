@@ -1,9 +1,11 @@
 // Composants d'interface réutilisables.
 
 import clsx from "clsx";
-import { Loader2, X } from "lucide-react";
+import { Check, Copy, Loader2, X } from "lucide-react";
 import {
   useEffect,
+  useRef,
+  useState,
   useSyncExternalStore,
   type ButtonHTMLAttributes,
   type ComponentProps,
@@ -82,53 +84,6 @@ export function IconButton({
     >
       {children}
     </button>
-  );
-}
-
-// ───────────────────────────── Conteneurs ─────────────────────────────
-
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={clsx("glass rounded-[22px]", className)}>{children}</div>;
-}
-
-export function CardHeader({
-  title,
-  subtitle,
-  actions,
-  icon,
-}: {
-  title: ReactNode;
-  subtitle?: ReactNode;
-  actions?: ReactNode;
-  icon?: ReactNode;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
-      <div className="flex min-w-0 items-center gap-3">
-        {icon && (
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/14 text-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] [&_svg]:size-[18px]">
-            {icon}
-          </div>
-        )}
-        <div className="min-w-0">
-          <h3 className="font-display text-[15px] font-semibold text-ink">{title}</h3>
-          {subtitle && <p className="mt-0.5 text-[13px] text-ink-3">{subtitle}</p>}
-        </div>
-      </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-    </div>
-  );
-}
-
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="font-display text-[28px] leading-tight font-semibold tracking-[-0.02em] text-ink">{title}</h1>
-        {subtitle && <p className="mt-1 max-w-3xl text-ink-2">{subtitle}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
   );
 }
 
@@ -302,23 +257,6 @@ export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={clsx("size-4 animate-spin text-ink-3", className)} />;
 }
 
-export function Empty({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-      {icon && (
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-white/6 text-ink-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_0_0_1px_rgb(255_255_255/0.06)]">
-          {icon}
-        </div>
-      )}
-      <div>
-        <p className="font-semibold text-ink">{title}</p>
-        {children && <div className="mx-auto mt-1 max-w-md text-[13px] text-ink-3">{children}</div>}
-      </div>
-      {action}
-    </div>
-  );
-}
-
 export function Notice({ tone = "info", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return (
     <div className={clsx("rounded-2xl border px-4 py-3 text-[13px] leading-relaxed shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]", tones[tone])}>
@@ -376,30 +314,105 @@ export function Modal({
   );
 }
 
-export function Tabs<T extends string>({
-  value,
-  onChange,
-  tabs,
+/** Menu déroulant : `trigger` reçoit l'état et la fonction d'ouverture, `children` la fonction de fermeture. */
+export function Popover({
+  trigger,
+  children,
+  align = "end",
+  side = "bottom",
+  className,
 }: {
-  value: T;
-  onChange: (v: T) => void;
-  tabs: { id: T; label: ReactNode }[];
+  trigger: (open: boolean, toggle: () => void) => ReactNode;
+  children: (close: () => void) => ReactNode;
+  align?: "start" | "end";
+  side?: "top" | "bottom";
+  className?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
   return (
-    <div className="segmented inline-flex rounded-full p-1">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          onClick={() => onChange(t.id)}
+    <div ref={ref} className="relative">
+      {trigger(open, () => setOpen((v) => !v))}
+      {open && (
+        <div
           className={clsx(
-            "rounded-full px-3.5 py-1.5 text-[13px] font-medium transition duration-200",
-            value === t.id ? "pill-active text-ink" : "text-ink-3 hover:text-ink",
+            "glass-float absolute z-40 min-w-60 animate-pop rounded-2xl p-1.5",
+            side === "top" ? "bottom-full mb-2" : "top-full mt-2",
+            align === "end" ? "right-0" : "left-0",
+            className,
           )}
         >
-          {t.label}
-        </button>
-      ))}
+          {children(() => setOpen(false))}
+        </div>
+      )}
     </div>
+  );
+}
+
+export function MenuItem({
+  icon,
+  children,
+  onClick,
+  danger,
+  hint,
+}: {
+  icon?: ReactNode;
+  children: ReactNode;
+  onClick: () => void;
+  danger?: boolean;
+  hint?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={clsx(
+        "flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-white/8",
+        danger ? "text-red-300" : "text-ink",
+      )}
+    >
+      {icon && <span className="mt-0.5 shrink-0 [&_svg]:size-4">{icon}</span>}
+      <span className="min-w-0">
+        <span className="block text-[14px] font-medium">{children}</span>
+        {hint && <span className="block text-xs text-ink-3">{hint}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** Bouton « Copier » avec confirmation visuelle. */
+export function CopyButton({ text, label = "Copier" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        });
+      }}
+      className={clsx(
+        "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition",
+        done ? "bg-emerald-500/15 text-emerald-300" : "text-ink-3 hover:bg-white/8 hover:text-ink",
+      )}
+    >
+      {done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      {done ? "Copié" : label}
+    </button>
   );
 }
 

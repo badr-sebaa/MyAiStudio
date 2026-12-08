@@ -4,6 +4,7 @@
 pub mod app;
 pub mod projects;
 pub mod social;
+pub mod studio;
 pub mod styles;
 pub mod voices;
 

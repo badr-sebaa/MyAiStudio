@@ -1,40 +1,23 @@
 import clsx from "clsx";
-import {
-  CalendarClock,
-  Clapperboard,
-  Cpu,
-  FileText,
-  LayoutDashboard,
-  Mic,
-  Palette,
-  Plus,
-  Settings as SettingsIcon,
-} from "lucide-react";
-import { HashRouter, NavLink, Route, Routes, useLocation } from "react-router";
+import { LayoutGrid, MessageSquareText } from "lucide-react";
+import type { ReactNode } from "react";
+import { HashRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
+import { PlatformIcon } from "./components/common";
 import { Toaster, toast } from "./components/ui";
 import { isTauri } from "./lib/api";
 import { useEvent } from "./lib/hooks";
 import type { LogEvent, PostFinished } from "./lib/types";
 import Dashboard from "./pages/Dashboard";
-import Models from "./pages/Models";
-import NewVideo from "./pages/NewVideo";
-import ProjectDetail from "./pages/ProjectDetail";
-import Projects from "./pages/Projects";
-import Prompts from "./pages/Prompts";
-import Publishing from "./pages/Publishing";
+import PlatformPage from "./pages/Platform";
 import Settings from "./pages/Settings";
-import Styles from "./pages/Styles";
-import Voices from "./pages/Voices";
+import Studio from "./pages/Studio";
 
-const NAV = [
-  { to: "/", label: "Tableau de bord", icon: LayoutDashboard },
-  { to: "/projects", label: "Projets", icon: Clapperboard },
-  { to: "/publishing", label: "Publication", icon: CalendarClock },
-  { to: "/styles", label: "Styles & références", icon: Palette },
-  { to: "/prompts", label: "Prompts", icon: FileText },
-  { to: "/models", label: "Modèles IA & clés", icon: Cpu },
-  { to: "/voices", label: "Voix ElevenLabs", icon: Mic },
-  { to: "/settings", label: "Réglages", icon: SettingsIcon },
+const NAV: { to: string; label: string; icon: ReactNode }[] = [
+  { to: "/", label: "Studio", icon: <MessageSquareText className="size-[18px]" /> },
+  { to: "/dashboard", label: "Dashboard", icon: <LayoutGrid className="size-[18px]" /> },
+  { to: "/youtube", label: "YouTube", icon: <PlatformIcon platform="youtube" className="size-[18px]" /> },
+  { to: "/tiktok", label: "TikTok", icon: <PlatformIcon platform="tiktok" className="size-[18px]" /> },
+  { to: "/instagram", label: "Instagram", icon: <PlatformIcon platform="instagram" className="size-[18px]" /> },
 ];
 
 /** Fond aurore animé, sous toute l'interface. */
@@ -50,81 +33,60 @@ function Aurora() {
   );
 }
 
-function Sidebar() {
+function TopBar() {
   return (
-    <aside className="glass m-3 mr-0 flex w-60 shrink-0 flex-col rounded-[26px]">
-      <div className="flex items-center gap-3 px-5 pt-5 pb-5">
+    <header className="relative z-20 grid h-[72px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 px-5">
+      <div className="flex items-center gap-2.5">
         <img src="/logo.svg" alt="" className="size-9 drop-shadow-[0_6px_14px_rgb(192_38_211/0.45)]" draggable={false} />
-        <div>
-          <div className="font-display text-[15px] font-semibold tracking-tight">
-            MyIA<span className="gradient-text">Studio</span>
-          </div>
-          <div className="text-[11px] text-ink-3">Création vidéo IA</div>
-        </div>
+        <span className="font-display text-[17px] font-semibold tracking-tight">
+          MyIA<span className="gradient-text">Studio</span>
+        </span>
       </div>
-      <div className="px-3">
-        <NavLink
-          to="/new"
-          className={({ isActive }) =>
-            clsx(
-              "btn-tinted glow flex h-10 items-center justify-center gap-2 rounded-full font-semibold transition duration-200 ease-spring active:scale-[0.97]",
-              isActive && "ring-2 ring-white/25",
-            )
-          }
-        >
-          <Plus className="size-4" />
-          Nouvelle vidéo
-        </NavLink>
-      </div>
-      <nav className="mt-4 flex flex-1 flex-col gap-1 px-3">
-        {NAV.map(({ to, label, icon: Icon }) => (
+      <nav className="glass flex items-center gap-1 rounded-full p-1.5" aria-label="Navigation">
+        {NAV.map(({ to, label, icon }) => (
           <NavLink
             key={to}
             to={to}
             end={to === "/"}
             className={({ isActive }) =>
               clsx(
-                "glow flex h-9 items-center gap-3 rounded-full px-3 text-[13px] font-medium transition duration-200",
+                "flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-medium transition duration-200",
                 isActive ? "pill-active text-ink" : "text-ink-2 hover:bg-white/6 hover:text-ink",
               )
             }
           >
-            {({ isActive }) => (
-              <>
-                <Icon className={clsx("size-4 shrink-0 transition-colors", isActive && "text-accent")} />
-                {label}
-              </>
-            )}
+            {icon}
+            {label}
           </NavLink>
         ))}
       </nav>
-      {!isTauri && (
-        <div className="m-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">
-          Aperçu navigateur : données de démonstration.
-        </div>
-      )}
-    </aside>
+      <div className="flex justify-end">
+        {!isTauri && (
+          <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1 text-xs text-amber-200">Aperçu navigateur : données de démonstration</span>
+        )}
+      </div>
+    </header>
   );
 }
 
-/** Contenu de la page courante, avec une courte entrée en fondu à chaque navigation. */
+/** Page courante, avec une courte entrée en fondu à chaque navigation. */
 function Pages() {
   const location = useLocation();
+  const studio = location.pathname === "/";
   return (
-    <div key={location.pathname} className="mx-auto max-w-[1400px] animate-page px-8 py-7">
-      <Routes location={location}>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/new" element={<NewVideo />} />
-        <Route path="/projects" element={<Projects />} />
-        <Route path="/projects/:id" element={<ProjectDetail />} />
-        <Route path="/publishing" element={<Publishing />} />
-        <Route path="/styles" element={<Styles />} />
-        <Route path="/prompts" element={<Prompts />} />
-        <Route path="/models" element={<Models />} />
-        <Route path="/voices" element={<Voices />} />
-        <Route path="/settings" element={<Settings />} />
-      </Routes>
-    </div>
+    <main className={clsx("min-h-0 flex-1", studio ? "overflow-hidden" : "overflow-y-auto")}>
+      <div key={location.pathname} className={clsx("animate-page", studio ? "h-full px-4 pb-4" : "mx-auto max-w-[1180px] px-6 pt-3 pb-12")}>
+        <Routes location={location}>
+          <Route path="/" element={<Studio />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/youtube" element={<PlatformPage platform="youtube" />} />
+          <Route path="/tiktok" element={<PlatformPage platform="tiktok" />} />
+          <Route path="/instagram" element={<PlatformPage platform="instagram" />} />
+          <Route path="/parametres" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+    </main>
   );
 }
 
@@ -136,6 +98,7 @@ function GlobalNotifications() {
   });
   useEvent<LogEvent>("project-log", (e) => {
     if (e.level === "success") toast(e.message, "success");
+    else if (e.level === "error") toast(e.message, "danger");
   });
   return null;
 }
@@ -144,11 +107,9 @@ export default function App() {
   return (
     <HashRouter>
       <Aurora />
-      <div className="relative z-10 flex h-full">
-        <Sidebar />
-        <main className="min-w-0 flex-1 overflow-y-auto">
-          <Pages />
-        </main>
+      <div className="relative z-10 flex h-full flex-col">
+        <TopBar />
+        <Pages />
       </div>
       <GlobalNotifications />
       <Toaster />

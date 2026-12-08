@@ -6,25 +6,17 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppInfo,
   AppSettings,
-  Dashboard,
+  ApprovedVideo,
+  Conversation,
   ElevenAccount,
   FfmpegInfo,
-  FileKind,
-  Metadata,
   ModelInfo,
-  NewVideoInput,
   Post,
   PostInput,
-  Project,
-  ProjectConfig,
-  ProjectDetail,
-  ProjectSummary,
   PromptTemplate,
-  Scene,
-  SceneInput,
   SecretInfo,
   SocialAccount,
-  Style,
+  StudioState,
   VoiceInfo,
 } from "./types";
 
@@ -52,7 +44,8 @@ export function errorText(e: unknown): string {
 /** URL affichable d'un fichier local (vidéo, image, audio). */
 export function fileUrl(path: string | null | undefined, bust?: number): string | undefined {
   if (!path) return undefined;
-  if (!isTauri) return undefined;
+  // Aperçu navigateur : seuls les médias de démonstration (https) sont affichables.
+  if (!isTauri) return path.startsWith("https://") ? path : undefined;
   const url = convertFileSrc(path);
   return bust ? `${url}?v=${bust}` : url;
 }
@@ -65,61 +58,41 @@ export async function on<T>(event: string, handler: (payload: T) => void): Promi
 export const api = {
   // Application
   appInfo: () => call<AppInfo>("app_info"),
-  detectFfmpeg: () => call<FfmpegInfo>("detect_ffmpeg"),
   downloadFfmpeg: () => call<FfmpegInfo>("download_ffmpeg"),
   getSettings: () => call<AppSettings>("get_settings"),
   saveSettings: (settings: AppSettings) => call<AppSettings>("save_settings", { settings }),
   listSecrets: () => call<SecretInfo[]>("list_secrets"),
   setSecret: (name: string, value: string) => call<void>("set_secret", { name, value }),
-  deleteSecret: (name: string) => call<void>("delete_secret", { name }),
   testProvider: (provider: string) => call<string>("test_provider", { provider }),
   listModels: (provider: string, kind: string) => call<ModelInfo[]>("list_models", { provider, kind }),
-  configuredProviders: () => call<string[]>("configured_providers"),
   listPrompts: () => call<PromptTemplate[]>("list_prompts"),
   savePrompt: (kind: string, content: string) => call<void>("save_prompt", { kind, content }),
   resetPrompt: (kind: string) => call<void>("reset_prompt", { kind }),
   openPath: (path: string) => call<void>("open_path", { path }),
   revealPath: (path: string) => call<void>("reveal_path", { path }),
   openUrl: (url: string) => call<void>("open_url", { url }),
-  dashboard: () => call<Dashboard>("dashboard"),
+
+  // Studio (chat → plan → vidéo → approbation)
+  studioGet: (id: string) => call<StudioState>("studio_get", { id }),
+  studioSend: (projectId: string | null, text: string, attachments: string[]) =>
+    call<StudioState>("studio_send", { projectId, text, attachments }),
+  studioGenerate: (id: string) => call<void>("studio_generate", { id }),
+  studioRedo: (id: string, what: "voice" | "visuals") => call<void>("studio_redo", { id, what }),
+  studioNewMetadata: (id: string) => call<StudioState>("studio_new_metadata", { id }),
+  studioRecent: () => call<Conversation[]>("studio_recent"),
+  setVideoApproved: (id: string, approved: boolean) => call<void>("set_video_approved", { id, approved }),
+  approvedVideos: () => call<ApprovedVideo[]>("approved_videos"),
 
   // Projets
-  createProjects: (input: NewVideoInput) => call<string[]>("create_projects", { input }),
-  listProjects: () => call<ProjectSummary[]>("list_projects"),
-  projectDetail: (id: string) => call<ProjectDetail>("get_project_detail", { id }),
-  startProject: (id: string) => call<void>("start_project", { id }),
   cancelProject: (id: string) => call<boolean>("cancel_project", { id }),
-  approveScript: (id: string) => call<void>("approve_script", { id }),
-  updateScenes: (id: string, scenes: SceneInput[]) => call<Scene[]>("update_scenes", { id, scenes }),
-  updateMetadata: (id: string, metadata: Metadata) => call<void>("update_project_metadata", { id, metadata }),
-  regenerateMetadata: (id: string) => call<Metadata>("regenerate_metadata", { id }),
-  updateProjectConfig: (id: string, config: ProjectConfig) => call<void>("update_project_config", { id, config }),
-  regenerateScene: (id: string, idx: number, what: "voice" | "visual", start: boolean) =>
-    call<void>("regenerate_scene", { id, idx, what, start }),
-  regenerateStep: (id: string, step: string, start: boolean) => call<void>("regenerate_step", { id, step, start }),
-  duplicateProject: (id: string, start: boolean) => call<string>("duplicate_project", { id, start }),
   deleteProject: (id: string, deleteFiles: boolean) => call<void>("delete_project", { id, deleteFiles }),
-  publishableProjects: () => call<Project[]>("publishable_projects"),
-
-  // Styles
-  listStyles: () => call<Style[]>("list_styles"),
-  saveStyle: (style: Style) => call<Style>("save_style", { style }),
-  deleteStyle: (id: string) => call<void>("delete_style", { id }),
-  analyzeStyle: (id: string) => call<string>("analyze_style", { id }),
-  classifyFiles: (paths: string[]) => call<FileKind[]>("classify_files", { paths }),
 
   // ElevenLabs
   listEleven: () => call<ElevenAccount[]>("list_eleven_accounts"),
   addEleven: (label: string, email: string, apiKey: string) =>
     call<ElevenAccount>("add_eleven_account", { label, email, apiKey }),
-  updateEleven: (id: string, label: string, email: string, enabled: boolean, apiKey: string | null) =>
-    call<ElevenAccount>("update_eleven_account", { id, label, email, enabled, apiKey }),
-  recheckEleven: (id: string) => call<ElevenAccount>("recheck_eleven_account", { id }),
   deleteEleven: (id: string) => call<void>("delete_eleven_account", { id }),
-  refreshEleven: () => call<ElevenAccount[]>("refresh_eleven_accounts"),
-  reorderEleven: (ids: string[]) => call<ElevenAccount[]>("reorder_eleven_accounts", { ids }),
   listVoices: () => call<VoiceInfo[]>("list_voices"),
-  listVoiceModels: () => call<ModelInfo[]>("list_voice_models"),
 
   // Réseaux sociaux
   listSocial: () => call<SocialAccount[]>("list_social_accounts"),
@@ -162,4 +135,19 @@ export async function getAutostart(): Promise<boolean> {
   if (!isTauri) return false;
   const m = await import("@tauri-apps/plugin-autostart");
   return m.isEnabled();
+}
+
+/** Fichiers déposés sur la fenêtre (glisser-déposer) : renvoie la fonction de désabonnement. */
+export async function onFileDrop(handlers: { over: (v: boolean) => void; drop: (paths: string[]) => void }) {
+  if (!isTauri) return () => {};
+  const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+  return getCurrentWebview().onDragDropEvent((e) => {
+    const p = e.payload;
+    if (p.type === "enter" || p.type === "over") handlers.over(true);
+    else if (p.type === "leave") handlers.over(false);
+    else if (p.type === "drop") {
+      handlers.over(false);
+      handlers.drop(p.paths);
+    }
+  });
 }

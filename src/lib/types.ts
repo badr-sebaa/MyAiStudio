@@ -19,6 +19,8 @@ export interface VisualSettings {
 }
 
 export interface VoiceSettings {
+  /** elevenlabs | openai */
+  provider: string;
   voiceId: string;
   voiceName: string;
   modelId: string;
@@ -91,18 +93,6 @@ export interface AppSettings {
   minimizeToTray: boolean;
 }
 
-export interface Overrides {
-  language?: string | null;
-  format?: string | null;
-  durationSec?: number | null;
-  script?: ModelRef | null;
-  visuals?: VisualSettings | null;
-  voice?: VoiceSettings | null;
-  subtitles?: SubtitleSettings | null;
-  musicPath?: string | null;
-  musicVolume?: number | null;
-}
-
 export interface ProjectConfig {
   language: string;
   format: string;
@@ -136,6 +126,8 @@ export interface Project {
   topic: string;
   status: ProjectStatus;
   approved: boolean;
+  /** Vidéo approuvée après l'aperçu (présente dans le Dashboard). */
+  videoApprovedAt: number | null;
   config: ProjectConfig;
   metadata: Metadata | null;
   dir: string;
@@ -153,34 +145,6 @@ export interface Step {
   progress: number;
   message: string | null;
   updatedAt: number;
-}
-
-export interface ProjectSummary extends Project {
-  styleName: string | null;
-  running: boolean;
-  steps: Step[];
-}
-
-export interface Scene {
-  idx: number;
-  narration: string;
-  visualPrompt: string;
-  searchQuery: string;
-  onScreenText: string;
-  audioPath: string | null;
-  audioDuration: number | null;
-  visualPath: string | null;
-  visualKind: string | null;
-  voiceAccount: string | null;
-  status: string;
-  error: string | null;
-}
-
-export interface LogLine {
-  id: number;
-  ts: number;
-  level: string;
-  message: string;
 }
 
 export interface Post {
@@ -214,35 +178,6 @@ export type PostStatus =
   | "draft_sent"
   | "failed"
   | "cancelled";
-
-export interface ProjectDetail {
-  project: Project;
-  styleName: string | null;
-  running: boolean;
-  steps: Step[];
-  scenes: Scene[];
-  logs: LogLine[];
-  posts: Post[];
-}
-
-export interface StyleReference {
-  id: string;
-  kind: "video" | "image" | "audio" | "text" | "youtube";
-  value: string;
-  note: string;
-}
-
-export interface Style {
-  id: string;
-  name: string;
-  description: string;
-  instructions: string;
-  analysis: string;
-  references: StyleReference[];
-  overrides: Overrides;
-  createdAt: number;
-  updatedAt: number;
-}
 
 export interface PromptTemplate {
   kind: string;
@@ -319,43 +254,6 @@ export interface AppInfo {
   ffmpegError: string | null;
 }
 
-export interface Dashboard {
-  projectsTotal: number;
-  projectsRunning: number;
-  projectsDone: number;
-  projectsReview: number;
-  projectsError: number;
-  postsScheduled: number;
-  postsPublished: number;
-  postsFailed: number;
-  upcomingPosts: Post[];
-  recentPosts: Post[];
-  recentProjects: Project[];
-  elevenRemaining: number;
-  elevenUsable: number;
-  elevenTotal: number;
-  socialAccounts: number;
-  providers: string[];
-  ffmpegOk: boolean;
-}
-
-export interface NewVideoInput {
-  styleId: string | null;
-  topics: string[];
-  instructions: string;
-  count: number;
-  reviewScript: boolean | null;
-  overrides: Overrides;
-  start: boolean;
-}
-
-export interface SceneInput {
-  narration: string;
-  visualPrompt: string;
-  searchQuery: string;
-  onScreenText: string;
-}
-
 export interface PostInput {
   accountId: string;
   title: string;
@@ -363,11 +261,6 @@ export interface PostInput {
   hashtags: string[];
   options: Record<string, unknown>;
   scheduledAt: number;
-}
-
-export interface FileKind {
-  path: string;
-  kind: StyleReference["kind"];
 }
 
 export interface PostProgress {
@@ -388,4 +281,63 @@ export interface LogEvent {
   level: string;
   message: string;
   ts: number;
+}
+
+// ───────────────────────────── Studio ─────────────────────────────
+
+export interface Attachment {
+  path: string;
+  kind: "video" | "image" | "audio" | "text";
+  name: string;
+}
+
+export interface PlanScene {
+  narration: string;
+  visualPrompt: string;
+  searchQuery: string;
+  onScreenText: string;
+}
+
+/** Plan de vidéo proposé par l'IA dans le chat. */
+export interface Plan {
+  title: string;
+  description: string;
+  hashtags: string[];
+  format: string;
+  duration: number;
+  language: string;
+  style: string;
+  scenes: PlanScene[];
+}
+
+export interface ChatMessage {
+  id: number;
+  projectId: string;
+  role: "user" | "assistant";
+  content: string;
+  attachments: Attachment[];
+  plan: Plan | null;
+  createdAt: number;
+}
+
+export interface StudioState {
+  project: Project;
+  messages: ChatMessage[];
+  steps: Step[];
+  running: boolean;
+  sceneCount: number;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  status: ProjectStatus;
+  running: boolean;
+  approved: boolean;
+  thumbnailPath: string | null;
+  updatedAt: number;
+}
+
+export interface ApprovedVideo extends Project {
+  posts: Post[];
 }

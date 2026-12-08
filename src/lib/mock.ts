@@ -3,20 +3,23 @@
 
 import type {
   AppSettings,
-  Dashboard,
+  ApprovedVideo,
+  ChatMessage,
+  Conversation,
   ElevenAccount,
+  Plan,
   Post,
   Project,
-  ProjectSummary,
   PromptTemplate,
-  Scene,
   SocialAccount,
   Step,
-  Style,
+  StudioState,
 } from "./types";
 
 const now = Math.floor(Date.now() / 1000);
 const H = 3600;
+/** Médias de démonstration (servis uniquement par les scripts de capture d'écran). */
+const DEMO = "https://demo.myiastudio.local";
 
 const settings: AppSettings = {
   outputDir: "",
@@ -27,7 +30,7 @@ const settings: AppSettings = {
   fps: 30,
   analysis: { provider: "gemini", model: "gemini-flash-latest" },
   script: { provider: "anthropic", model: "claude-sonnet-5-5" },
-  metadata: { provider: "anthropic", model: "claude-haiku-5-5" },
+  metadata: { provider: "anthropic", model: "claude-sonnet-5-5" },
   transcription: "openai",
   visuals: {
     provider: "gemini_image",
@@ -42,6 +45,7 @@ const settings: AppSettings = {
     motion: true,
   },
   voice: {
+    provider: "elevenlabs",
     voiceId: "JBFqnCBsd6RMkjVDRZzb",
     voiceName: "George",
     modelId: "eleven_multilingual_v2",
@@ -73,9 +77,9 @@ const settings: AppSettings = {
   musicVolume: 0.12,
   sceneConcurrency: 2,
   maxParallelProjects: 1,
-  reviewScript: true,
+  reviewScript: false,
   publishing: {
-    defaultHashtags: "#shorts #ia",
+    defaultHashtags: "#shorts",
     youtubeCategoryId: "22",
     youtubePrivacy: "public",
     youtubeShortsTag: true,
@@ -85,37 +89,38 @@ const settings: AppSettings = {
     instagramShareToFeed: true,
     graphApiVersion: "v24.0",
   },
-  oauth: { googleClientId: "", tiktokClientKey: "", metaAppId: "", metaConfigId: "" },
+  oauth: { googleClientId: "1234-demo.apps.googleusercontent.com", tiktokClientKey: "awdemo7k2x9p", metaAppId: "", metaConfigId: "" },
   minimizeToTray: true,
 };
 
-function steps(state: "done" | "running" | "review" | "error"): Step[] {
-  const names: Step["step"][] = ["script", "voice", "visuals", "subtitles", "render"];
-  return names.map((step, i) => {
+const STEPS: Step["step"][] = ["script", "voice", "visuals", "subtitles", "render"];
+
+function steps(state: "plan" | "running" | "done"): Step[] {
+  return STEPS.map((step, i) => {
     let status: Step["status"] = "done";
     let progress = 1;
-    if (state === "running") {
-      status = i < 2 ? "done" : i === 2 ? "running" : "pending";
-      progress = i === 2 ? 0.6 : i < 2 ? 1 : 0;
-    } else if (state === "review") {
+    let message: string | null = null;
+    if (state === "plan") {
       status = i === 0 ? "done" : "pending";
       progress = i === 0 ? 1 : 0;
-    } else if (state === "error") {
-      status = i < 2 ? "done" : i === 2 ? "error" : "pending";
-      progress = i < 2 ? 1 : 0;
+    } else if (state === "running") {
+      status = i < 2 ? "done" : i === 2 ? "running" : "pending";
+      progress = i < 2 ? 1 : i === 2 ? 0.6 : 0;
+      message = i === 2 ? "4/7 scènes" : null;
     }
-    return { step, status, progress, message: status === "running" ? "5/8 scènes" : null, updatedAt: now };
+    return { step, status, progress, message, updatedAt: now };
   });
 }
 
 function project(id: string, title: string, status: Project["status"], ago: number, extra: Partial<Project> = {}): Project {
   return {
     id,
-    styleId: "s1",
+    styleId: null,
     title,
     topic: title,
     status,
-    approved: status !== "review",
+    approved: status !== "draft",
+    videoApprovedAt: null,
     config: {
       language: "français",
       format: "9:16",
@@ -128,93 +133,115 @@ function project(id: string, title: string, status: Project["status"], ago: numb
       subtitles: settings.subtitles,
       musicPath: "",
       musicVolume: 0.12,
-      reviewScript: true,
+      reviewScript: false,
       instructions: "",
       variation: 1,
       variationCount: 1,
     },
-    metadata:
-      status === "done"
-        ? {
-            title,
-            description: "Une histoire vraie et méconnue racontée en moins d'une minute.",
-            hashtags: ["#histoire", "#culture", "#shorts", "#ia"],
-          }
-        : null,
+    metadata: null,
     dir: `/Vidéos/MyIAStudio/${id}`,
-    outputPath: status === "done" ? `/Vidéos/MyIAStudio/${id}/final.mp4` : null,
-    thumbnailPath: null,
-    duration: status === "done" ? 47.3 : null,
-    error: status === "error" ? "1 visuel(s) en échec (scènes 6). Corrige le prompt ou change de fournisseur, puis relance." : null,
+    outputPath: status === "done" ? `${DEMO}/${id}.mp4` : null,
+    thumbnailPath: status === "done" ? `${DEMO}/${id}.jpg` : null,
+    duration: status === "done" ? 44.6 : null,
+    error: null,
     createdAt: now - ago,
     updatedAt: now - ago + 600,
     ...extra,
   };
 }
 
-const projects: Project[] = [
-  project("p1", "Le mystère des pyramides de Gizeh", "running", 0.5 * H),
-  project("p2", "Pourquoi le ciel est bleu ?", "review", 2 * H),
-  project("p3", "L'incroyable histoire du Titanic", "done", 26 * H),
-  project("p4", "5 faits fous sur les pieuvres", "done", 50 * H),
-  project("p5", "La chute de l'Empire romain", "error", 72 * H),
-];
-
-const stateOf: Record<string, "done" | "running" | "review" | "error"> = {
-  p1: "running",
-  p2: "review",
-  p3: "done",
-  p4: "done",
-  p5: "error",
+const pyramides: Plan = {
+  title: "Le secret des pyramides que personne ne t'a dit",
+  description:
+    "Comment des ouvriers ont-ils déplacé des blocs de 2 tonnes sans roue ? La réponse est plus simple (et plus folle) que tu crois. Abonne-toi pour la suite de la série !",
+  hashtags: ["#histoire", "#egypte", "#pyramides", "#lesaviezvous", "#culture", "#archeologie", "#shorts"],
+  format: "9:16",
+  duration: 45,
+  language: "français",
+  style: "Rythme rapide, plans serrés, lumière dorée, ton mystérieux.",
+  scenes: [
+    "Il y a 4500 ans, des ouvriers ont déplacé des blocs de deux tonnes... sans la moindre roue.",
+    "Pendant des siècles, on a cru à des esclaves. Les archéologues ont découvert l'inverse.",
+    "Près des pyramides, un village entier : boulangeries, brasseries, et même des médecins.",
+    "Ils étaient payés en pain et en bière, environ quatre litres par jour.",
+    "Leur secret ? Mouiller le sable devant les traîneaux pour diviser l'effort par deux.",
+    "Une simple peinture murale l'a prouvé, et des physiciens l'ont confirmé en 2014.",
+    "Abonne-toi : demain, la vraie raison de leur orientation parfaite.",
+  ].map((narration, i) => ({
+    narration,
+    visualPrompt: "Ancient Egyptian workers pulling a massive limestone block on a wooden sledge, golden hour, cinematic",
+    searchQuery: "egypt pyramids workers",
+    onScreenText: i === 0 ? "SANS ROUE ?!" : "",
+  })),
 };
 
-const scenes: Scene[] = [
-  "Il y a 4500 ans, des milliers d'ouvriers ont déplacé des blocs de 2 tonnes... sans roue.",
-  "Pendant des siècles, on a cru à des esclaves. Les archéologues ont découvert l'inverse.",
-  "Près des pyramides, un village entier : boulangeries, brasseries, et même des médecins.",
-  "Les ouvriers étaient payés en pain et en bière — environ 4 litres par jour.",
-  "Leur secret ? Mouiller le sable devant les traîneaux pour diviser l'effort par deux.",
-  "Abonne-toi pour la suite : la vraie raison de l'orientation parfaite des pyramides.",
-].map((narration, idx) => ({
-  idx,
-  narration,
-  visualPrompt: "Ancient Egyptian workers pulling a massive limestone block on a wooden sledge, golden hour, cinematic",
-  searchQuery: "egypt pyramids workers",
-  onScreenText: idx === 0 ? "SANS ROUE ?!" : "",
-  audioPath: idx < 4 ? `/scenes/scene_00${idx}.wav` : null,
-  audioDuration: idx < 4 ? 6.2 + idx * 0.4 : null,
-  visualPath: idx < 3 ? `/scenes/scene_00${idx}.png` : null,
-  visualKind: idx < 3 ? "image" : null,
-  voiceAccount: idx < 4 ? "Compte principal" : null,
-  status: idx < 3 ? "done" : idx === 3 ? "running" : "pending",
-  error: null,
-}));
+const pieuvres: Plan = {
+  ...pyramides,
+  title: "5 faits fous sur les pieuvres",
+  description: "Trois cœurs, du sang bleu et neuf cerveaux : la pieuvre est l'animal le plus étrange de l'océan. Lequel t'a le plus surpris ?",
+  hashtags: ["#pieuvre", "#ocean", "#animaux", "#science", "#lesaviezvous", "#shorts"],
+  scenes: pyramides.scenes.slice(0, 6),
+};
+
+const projects: Project[] = [
+  project("p1", pyramides.title, "done", 0.4 * H, {
+    metadata: { title: pyramides.title, description: pyramides.description, hashtags: pyramides.hashtags },
+  }),
+  project("p2", pieuvres.title, "running", 1.2 * H, {
+    metadata: { title: pieuvres.title, description: pieuvres.description, hashtags: pieuvres.hashtags },
+  }),
+  project("p3", "Pourquoi le ciel est bleu ?", "draft", 3 * H),
+  project("p4", "L'incroyable histoire du Titanic", "done", 26 * H, {
+    videoApprovedAt: now - 20 * H,
+    metadata: {
+      title: "L'incroyable histoire du Titanic",
+      description: "Le Titanic aurait-il pu être sauvé ? Trois détails que les films ne racontent jamais.",
+      hashtags: ["#titanic", "#histoire", "#shorts"],
+    },
+  }),
+  project("p5", "Le café, bon ou mauvais pour la santé ?", "done", 50 * H, {
+    videoApprovedAt: now - 44 * H,
+    config: { ...project("x", "", "done", 0).config, format: "16:9" },
+    metadata: {
+      title: "Le café, bon ou mauvais pour la santé ?",
+      description: "Ce que dit vraiment la science sur ta tasse du matin, en moins d'une minute.",
+      hashtags: ["#cafe", "#sante", "#science"],
+    },
+  }),
+  project("p6", "3 astuces pour mieux dormir", "done", 80 * H, {
+    videoApprovedAt: now - 70 * H,
+    metadata: {
+      title: "3 astuces pour mieux dormir",
+      description: "Testées et approuvées : endors-toi plus vite dès ce soir.",
+      hashtags: ["#sommeil", "#astuces", "#bienetre"],
+    },
+  }),
+];
 
 const accounts: SocialAccount[] = [
   { id: "a1", platform: "youtube", displayName: "Histoires Express", externalId: "UC1", meta: {}, tokenExpiresAt: now + H, status: "ok", createdAt: now - 900 * H },
   { id: "a2", platform: "tiktok", displayName: "histoires.express", externalId: "tt1", meta: { username: "histoires.express" }, tokenExpiresAt: now + 20 * H, status: "ok", createdAt: now - 800 * H },
-  { id: "a3", platform: "instagram", displayName: "@histoires.express", externalId: "ig1", meta: { mode: "facebook" }, tokenExpiresAt: null, status: "ok", createdAt: now - 700 * H },
 ];
 
-function post(id: string, acc: SocialAccount, status: Post["status"], at: number, projectId = "p3"): Post {
+function post(id: string, acc: SocialAccount, status: Post["status"], at: number, projectId: string): Post {
   const p = projects.find((x) => x.id === projectId)!;
   return {
     id,
     projectId,
     projectTitle: p.title,
-    thumbnailPath: null,
+    thumbnailPath: p.thumbnailPath,
     accountId: acc.id,
     accountName: acc.displayName,
     platform: acc.platform,
     title: p.title,
-    caption: "Une histoire vraie et méconnue racontée en moins d'une minute.",
-    hashtags: ["#histoire", "#culture", "#shorts"],
+    caption: p.metadata?.description ?? "",
+    hashtags: p.metadata?.hashtags ?? [],
     options: {},
     scheduledAt: at,
     status,
     externalId: status === "published" ? "abc" : null,
     externalUrl: status === "published" ? "https://www.youtube.com/shorts/abc" : null,
-    error: status === "failed" ? "TikTok : spam_risk_too_many_posts — limite quotidienne de publications atteinte" : null,
+    error: status === "failed" ? "TikTok : limite quotidienne de publications atteinte" : null,
     attempts: status === "failed" ? 1 : 0,
     createdAt: now - 30 * H,
     updatedAt: now - 2 * H,
@@ -222,167 +249,235 @@ function post(id: string, acc: SocialAccount, status: Post["status"], at: number
 }
 
 const posts: Post[] = [
-  post("x1", accounts[0], "scheduled", now + 3 * H, "p4"),
-  post("x2", accounts[1], "scheduled", now + 3 * H, "p4"),
-  post("x3", accounts[2], "scheduled", now + 3 * H, "p4"),
-  post("x4", accounts[0], "published", now - 20 * H),
-  post("x5", accounts[1], "failed", now - 20 * H),
-  post("x6", accounts[2], "published", now - 20 * H),
+  post("x1", accounts[0], "published", now - 18 * H, "p4"),
+  post("x2", accounts[1], "scheduled", now + 5 * H, "p4"),
+  post("x3", accounts[0], "platform_scheduled", now + 26 * H, "p5"),
+  post("x4", accounts[1], "failed", now - 40 * H, "p6"),
+  post("x5", accounts[0], "published", now - 60 * H, "p6"),
 ];
 
 const eleven: ElevenAccount[] = [
-  { id: "e1", label: "Compte principal", email: "principal@exemple.fr", priority: 0, enabled: true, status: "ok", tier: "free", characterCount: 3120, characterLimit: 10000, resetAt: now + 12 * 24 * H, lastError: null, lastCheckedAt: now - H, createdAt: now },
-  { id: "e2", label: "Compte 2", email: "second@exemple.fr", priority: 1, enabled: true, status: "exhausted", tier: "free", characterCount: 10000, characterLimit: 10000, resetAt: now + 3 * 24 * H, lastError: "Quota de caractères épuisé", lastCheckedAt: now - H, createdAt: now },
-  { id: "e3", label: "Compte 3", email: "troisieme@exemple.fr", priority: 2, enabled: true, status: "ok", tier: "free", characterCount: 0, characterLimit: 10000, resetAt: now + 25 * 24 * H, lastError: null, lastCheckedAt: now - H, createdAt: now },
+  { id: "e1", label: "Compte principal", email: "", priority: 0, enabled: true, status: "ok", tier: "free", characterCount: 3120, characterLimit: 10000, resetAt: now + 12 * 24 * H, lastError: null, lastCheckedAt: now - H, createdAt: now },
+  { id: "e2", label: "Compte 2", email: "", priority: 1, enabled: true, status: "exhausted", tier: "free", characterCount: 10000, characterLimit: 10000, resetAt: now + 3 * 24 * H, lastError: "Quota de caractères épuisé", lastCheckedAt: now - H, createdAt: now },
 ];
 
-const styles: Style[] = [
-  {
-    id: "s1",
-    name: "Histoire captivante",
-    description: "Faits historiques surprenants, ton mystérieux, rythme rapide",
-    instructions: "Toujours commencer par une question choc. Terminer par un appel à s'abonner.",
-    analysis:
-      "## Structure\n- Hook de 2 secondes avec une question\n- 5 à 7 scènes courtes\n## Ton\nMystérieux, phrases courtes, vocabulaire simple.",
-    references: [
-      { id: "r1", kind: "youtube", value: "https://www.youtube.com/shorts/exemple", note: "Le rythme du montage" },
-      { id: "r2", kind: "video", value: "/Vidéos/references/exemple.mp4", note: "" },
-    ],
-    overrides: {},
-    createdAt: now - 1000 * H,
-    updatedAt: now - 10 * H,
-  },
-];
-
-const prompts: PromptTemplate[] = ["script", "analysis", "metadata"].map((kind) => ({
-  kind,
-  content: `(Prompt « ${kind} » — aperçu navigateur)`,
-  isDefault: true,
-  defaultContent: "",
-  variables: kind === "script" ? ["language", "duration", "word_budget", "format", "style", "instructions", "topic"] : ["language"],
-}));
-
-function summary(p: Project): ProjectSummary {
-  return { ...p, styleName: "Histoire captivante", running: p.status === "running", steps: steps(stateOf[p.id] ?? "done") };
+let msgId = 100;
+function msg(projectId: string, role: ChatMessage["role"], content: string, ago: number, extra: Partial<ChatMessage> = {}): ChatMessage {
+  return { id: ++msgId, projectId, role, content, attachments: [], plan: null, createdAt: now - ago, ...extra };
 }
 
-const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), 120));
+const conversations: Record<string, ChatMessage[]> = {
+  p1: [
+    msg("p1", "user", "Fais-moi une vidéo TikTok de 45 secondes sur un secret des pyramides, style mystérieux comme cette vidéo.", 30 * 60, {
+      attachments: [{ path: `${DEMO}/exemple.mp4`, kind: "video", name: "exemple-style.mp4" }],
+    }),
+    msg("p1", "assistant", "J'ai gardé le rythme rapide et la lumière dorée de ta vidéo d'exemple. Voici un plan en 7 scènes qui commence par un hook fort.", 29 * 60, {
+      plan: { ...pyramides, title: "Les pyramides : le secret enfin révélé" },
+    }),
+    msg("p1", "user", "Le titre est un peu plat, rends-le plus accrocheur. Et ajoute #archeologie.", 26 * 60),
+    msg("p1", "assistant", "C'est fait : nouveau titre plus intrigant, et #archeologie a rejoint les hashtags. Le script ne change pas.", 25 * 60, {
+      plan: pyramides,
+    }),
+  ],
+  p2: [
+    msg("p2", "user", "Une vidéo sur des faits étonnants sur les pieuvres", 80 * 60),
+    msg("p2", "assistant", "Bonne idée ! Voici 6 scènes avec un fait choc par scène et une question finale pour faire réagir en commentaire.", 79 * 60, {
+      plan: pieuvres,
+    }),
+  ],
+  p3: [
+    msg("p3", "user", "Pourquoi le ciel est bleu ?", 3 * H),
+    msg("p3", "assistant", "Avec plaisir ! Pour quel réseau veux-tu cette vidéo (TikTok, YouTube Shorts ou une vidéo YouTube classique), et sur quel ton : humour ou explication scientifique ?", 3 * H - 60),
+  ],
+};
+
+const stepState: Record<string, "plan" | "running" | "done"> = { p1: "done", p2: "running", p3: "plan", p4: "done", p5: "done", p6: "done" };
+
+function studio(id: string): StudioState {
+  const p = projects.find((x) => x.id === id) ?? projects[0];
+  const msgs = conversations[p.id] ?? [];
+  return {
+    project: p,
+    messages: msgs,
+    steps: steps(stepState[p.id] ?? "plan"),
+    running: p.status === "running",
+    sceneCount: [...msgs].reverse().find((m) => m.plan)?.plan?.scenes.length ?? 0,
+  };
+}
+
+const prompts: PromptTemplate[] = ["chat", "script", "analysis", "metadata"].map((kind) => ({
+  kind,
+  content: `(Instructions « ${kind} » — aperçu navigateur)`,
+  isDefault: true,
+  defaultContent: "",
+  variables: kind === "chat" ? ["language", "duration", "word_budget", "format"] : ["language"],
+}));
+
+const delay = <T,>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms));
 
 export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
   switch (cmd) {
     case "app_info":
       return delay({
-        version: "0.1.0",
+        version: "0.3.0",
         os: "aperçu",
         dataDir: "~/.local/share/com.myiastudio.app",
         outputDir: "~/Vidéos/MyIAStudio",
         vaultStorage: "trousseau du système",
-        ffmpeg: { path: "ffmpeg", version: "ffmpeg version 7.1", hasAss: true, source: "installé sur le système" },
+        ffmpeg: { path: "ffmpeg", version: "ffmpeg version 7.1", hasAss: true, source: "intégré à l'application" },
         ffmpegError: null,
       });
     case "get_settings":
       return delay(settings);
     case "save_settings":
-      return delay(args.settings);
-    case "dashboard": {
-      const d: Dashboard = {
-        projectsTotal: projects.length,
-        projectsRunning: 1,
-        projectsDone: 2,
-        projectsReview: 1,
-        projectsError: 1,
-        postsScheduled: 3,
-        postsPublished: 2,
-        postsFailed: 1,
-        upcomingPosts: posts.filter((p) => p.status === "scheduled"),
-        recentPosts: posts.filter((p) => p.status !== "scheduled"),
-        recentProjects: projects,
-        elevenRemaining: 16880,
-        elevenUsable: 2,
-        elevenTotal: 3,
-        socialAccounts: 3,
-        providers: ["anthropic", "gemini", "elevenlabs", "pexels"],
-        ffmpegOk: true,
-      };
-      return delay(d);
+      Object.assign(settings, args.settings);
+      return delay(settings);
+
+    // Studio
+    case "studio_recent": {
+      const list: Conversation[] = [...projects]
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .map((p) => ({
+          id: p.id,
+          title: p.title,
+          status: p.status,
+          running: p.status === "running",
+          approved: p.videoApprovedAt != null,
+          thumbnailPath: p.thumbnailPath,
+          updatedAt: p.updatedAt,
+        }));
+      return delay(list);
     }
-    case "list_projects":
-      return delay(projects.map(summary));
-    case "get_project_detail": {
-      const p = projects.find((x) => x.id === args.id) ?? projects[0];
-      return delay({
-        project: p,
-        styleName: "Histoire captivante",
-        running: p.status === "running",
-        steps: steps(stateOf[p.id] ?? "done"),
-        scenes,
-        logs: [
-          { id: 1, ts: now - 300, level: "info", message: "Script : Claude (Anthropic) / claude-sonnet-5-5" },
-          { id: 2, ts: now - 280, level: "info", message: "Script prêt : « Le mystère des pyramides » — 6 scènes · 112 mots (~45 s)" },
-          { id: 3, ts: now - 200, level: "info", message: "Voix : compte « Compte principal » (6 880 caractères restants)" },
-          { id: 4, ts: now - 60, level: "warn", message: "Compte « Compte 2 » épuisé → bascule sur « Compte 3 »" },
-        ],
-        posts: posts.filter((x) => x.projectId === p.id),
-      });
+    case "studio_get":
+      return delay(studio(String(args.id)));
+    case "studio_send": {
+      let id = args.projectId as string | null;
+      if (!id) {
+        id = `n${Date.now()}`;
+        projects.unshift(project(id, "Nouvelle vidéo", "draft", 0));
+        conversations[id] = [];
+        stepState[id] = "plan";
+      }
+      const list = conversations[id] ?? (conversations[id] = []);
+      const paths = (args.attachments as string[]) ?? [];
+      list.push(
+        msg(id, "user", String(args.text ?? ""), 0, {
+          attachments: paths.map((p) => ({ path: p, kind: /\.(mp4|mov|webm)$/i.test(p) ? "video" : "image", name: p.split(/[\\/]/).pop() ?? p })),
+        }),
+      );
+      list.push(msg(id, "assistant", "Voici une première proposition. Dis-moi ce que tu veux changer, ou génère la vidéo.", 0, { plan: pyramides }));
+      const p = projects.find((x) => x.id === id)!;
+      p.title = pyramides.title;
+      p.metadata = { title: pyramides.title, description: pyramides.description, hashtags: pyramides.hashtags };
+      return delay(studio(id), 1400);
     }
-    case "publishable_projects":
-      return delay(projects.filter((p) => p.status === "done"));
-    case "list_styles":
-      return delay(styles);
-    case "save_style":
-      return delay(args.style);
+    case "studio_generate":
+    case "studio_redo": {
+      const p = projects.find((x) => x.id === args.id);
+      if (p) {
+        p.status = "running";
+        stepState[p.id] = "running";
+      }
+      return delay(null);
+    }
+    case "studio_new_metadata":
+      return delay(studio(String(args.id)), 900);
+    case "set_video_approved": {
+      const p = projects.find((x) => x.id === args.id);
+      if (p) p.videoApprovedAt = args.approved ? now : null;
+      return delay(null);
+    }
+    case "approved_videos": {
+      const list: ApprovedVideo[] = projects
+        .filter((p) => p.videoApprovedAt != null)
+        .sort((a, b) => (b.videoApprovedAt ?? 0) - (a.videoApprovedAt ?? 0))
+        .map((p) => ({ ...p, posts: posts.filter((x) => x.projectId === p.id) }));
+      return delay(list);
+    }
+    case "delete_project": {
+      const i = projects.findIndex((x) => x.id === args.id);
+      if (i >= 0) projects.splice(i, 1);
+      return delay(null);
+    }
+    case "cancel_project":
+      return delay(true);
+
+    // Clés et modèles
     case "list_prompts":
       return delay(prompts);
     case "list_secrets":
       return delay([
         { name: "anthropic", label: "Anthropic (Claude)", set: true, masked: "sk-a…9f3c" },
-        { name: "openai", label: "OpenAI (GPT, images, Whisper)", set: false, masked: null },
-        { name: "gemini", label: "Google Gemini (texte, images, Veo)", set: true, masked: "AIza…x81Q" },
-        { name: "fal", label: "fal.ai (Kling, Hailuo, Seedance...)", set: false, masked: null },
-        { name: "pexels", label: "Pexels (vidéos libres de droits)", set: true, masked: "563b…a0d1" },
-        { name: "oauth:google_client_secret", label: "Google OAuth — client secret", set: false, masked: null },
-        { name: "oauth:tiktok_client_secret", label: "TikTok — client secret", set: false, masked: null },
+        { name: "openai", label: "OpenAI", set: false, masked: null },
+        { name: "gemini", label: "Google Gemini", set: true, masked: "AIza…x81Q" },
+        { name: "fal", label: "fal.ai", set: false, masked: null },
+        { name: "pexels", label: "Pexels", set: false, masked: null },
+        { name: "oauth:google_client_secret", label: "Google OAuth — client secret", set: true, masked: "GOCS…k2Pq" },
+        { name: "oauth:tiktok_client_secret", label: "TikTok — client secret", set: true, masked: "tk_s…Q7wd" },
         { name: "oauth:meta_app_secret", label: "Meta — clé secrète de l'app", set: false, masked: null },
       ]);
     case "configured_providers":
-      return delay(["anthropic", "gemini", "pexels", "elevenlabs"]);
-    case "list_models":
-      return delay(
-        args.provider === "anthropic"
-          ? [
-              { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
-              { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
-              { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
-            ]
-          : args.provider === "gemini"
-            ? [
-                { id: "gemini-flash-latest", name: "Gemini Flash (dernière version)" },
-                { id: "gemini-pro-latest", name: "Gemini Pro (dernière version)" },
-              ]
-            : [],
-      );
+      return delay(["anthropic", "gemini", "elevenlabs"]);
+    case "list_models": {
+      const m: Record<string, { id: string; name: string }[]> = {
+        anthropic: [
+          { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+          { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
+          { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
+        ],
+        gemini: [
+          { id: "gemini-flash-latest", name: "Gemini Flash (dernière version)" },
+          { id: "gemini-pro-latest", name: "Gemini Pro (dernière version)" },
+        ],
+        gemini_image: [
+          { id: "gemini-2.5-flash-image", name: "Nano Banana (Gemini 2.5 Flash Image)" },
+          { id: "imagen-4.0-generate-001", name: "Imagen 4" },
+        ],
+        elevenlabs: [
+          { id: "eleven_multilingual_v2", name: "Eleven Multilingual v2" },
+          { id: "eleven_v3", name: "Eleven v3" },
+          { id: "eleven_flash_v2_5", name: "Eleven Flash v2.5" },
+        ],
+      };
+      return delay(m[String(args.provider)] ?? []);
+    }
     case "list_eleven_accounts":
     case "refresh_eleven_accounts":
       return delay(eleven);
     case "list_voices":
       return delay([
-        { voiceId: "JBFqnCBsd6RMkjVDRZzb", name: "George", category: "premade", description: "Chaleureux, narrateur", previewUrl: null, labels: { accent: "british", gender: "male" } },
-        { voiceId: "EXAVITQu4vr4xnSDxMaL", name: "Sarah", category: "premade", description: "Douce, jeune", previewUrl: null, labels: { gender: "female" } },
+        { voiceId: "JBFqnCBsd6RMkjVDRZzb", name: "George", category: "premade", description: "Chaleureux, narrateur", previewUrl: null, labels: {} },
+        { voiceId: "EXAVITQu4vr4xnSDxMaL", name: "Sarah", category: "premade", description: "Douce, jeune", previewUrl: null, labels: {} },
       ]);
-    case "list_voice_models":
-      return delay([
-        { id: "eleven_multilingual_v2", name: "Eleven Multilingual v2" },
-        { id: "eleven_flash_v2_5", name: "Eleven Flash v2.5" },
-        { id: "eleven_v3", name: "Eleven v3" },
-      ]);
+    case "test_provider":
+      return delay("Clé valide ✔ — 12 modèles disponibles");
+
+    // Réseaux sociaux
     case "list_social_accounts":
       return delay(accounts);
     case "list_posts":
       return delay(posts);
-    case "test_provider":
-      return delay("Clé valide ✔ — 12 modèles disponibles");
-    case "classify_files":
-      return delay([]);
+    case "connect_social":
+    case "connect_instagram_token":
+      return delay(accounts.filter((a) => a.platform === (args.platform ?? "instagram")), 900);
+    case "check_social_account":
+      return delay(accounts.find((a) => a.id === args.id) ?? accounts[0]);
+    case "disconnect_social": {
+      const i = accounts.findIndex((a) => a.id === args.id);
+      if (i >= 0) accounts.splice(i, 1);
+      return delay(null);
+    }
+    case "schedule_posts":
+    case "update_post":
+    case "publish_post_now":
+    case "cancel_post":
+    case "delete_post":
+    case "set_secret":
+    case "save_prompt":
+    case "reset_prompt":
+      return delay(null);
+    case "add_eleven_account":
+      return delay(eleven[0]);
     default:
       return delay(null);
   }

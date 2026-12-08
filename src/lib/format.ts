@@ -1,6 +1,6 @@
 // Libellés et formats d'affichage (français).
 
-import type { Platform, PostStatus, ProjectStatus, Step } from "./types";
+import type { Platform, PostStatus, Step } from "./types";
 
 export const TEXT_PROVIDERS = [
   { id: "anthropic", label: "Claude (Anthropic)" },
@@ -9,13 +9,19 @@ export const TEXT_PROVIDERS = [
 ];
 
 export const VISUAL_PROVIDERS = [
-  { id: "gemini_image", label: "Images IA animées — Gemini / Imagen", needs: "gemini" },
-  { id: "openai_image", label: "Images IA animées — OpenAI", needs: "openai" },
-  { id: "veo", label: "Vidéo IA — Google Veo", needs: "gemini" },
-  { id: "fal", label: "Vidéo/Image IA — fal.ai (Kling, Wan, Seedance...)", needs: "fal" },
-  { id: "pexels", label: "Banque vidéo gratuite — Pexels", needs: "pexels" },
-  { id: "local", label: "Mes propres vidéos / images", needs: null },
+  { id: "gemini_image", label: "Images IA animées — Gemini", short: "Images IA Gemini", needs: "gemini" },
+  { id: "openai_image", label: "Images IA animées — OpenAI", short: "Images IA OpenAI", needs: "openai" },
+  { id: "veo", label: "Vidéo IA — Google Veo", short: "Vidéo IA Veo", needs: "gemini" },
+  { id: "fal", label: "Vidéo IA — fal.ai (Kling, Seedance…)", short: "Vidéo IA fal.ai", needs: "fal" },
+  { id: "pexels", label: "Vidéos libres de droits — Pexels", short: "Vidéos Pexels", needs: "pexels" },
+  { id: "local", label: "Mes propres vidéos et images", short: "Mes médias", needs: null },
 ];
+
+export const FORMAT_SHORT: Record<string, string> = {
+  "9:16": "Vertical 9:16",
+  "16:9": "Horizontal 16:9",
+  "1:1": "Carré 1:1",
+};
 
 export const DEFAULT_VISUAL_MODELS: Record<string, string> = {
   gemini_image: "gemini-2.5-flash-image",
@@ -32,12 +38,6 @@ export const DEFAULT_TEXT_MODELS: Record<string, string> = {
   gemini: "gemini-flash-latest",
 };
 
-export const FORMATS = [
-  { id: "9:16", label: "Vertical 9:16 (Shorts, TikTok, Reels)" },
-  { id: "16:9", label: "Horizontal 16:9 (YouTube)" },
-  { id: "1:1", label: "Carré 1:1" },
-];
-
 export const LANGUAGES = ["français", "anglais", "espagnol", "allemand", "italien", "portugais", "arabe", "néerlandais"];
 
 export const STEP_LABELS: Record<Step["step"], string> = {
@@ -46,16 +46,6 @@ export const STEP_LABELS: Record<Step["step"], string> = {
   visuals: "Visuels",
   subtitles: "Sous-titres",
   render: "Montage",
-};
-
-export const PROJECT_STATUS: Record<ProjectStatus, { label: string; tone: Tone }> = {
-  draft: { label: "Brouillon", tone: "neutral" },
-  queued: { label: "En file d'attente", tone: "info" },
-  running: { label: "En génération", tone: "info" },
-  review: { label: "Script à valider", tone: "warning" },
-  done: { label: "Terminée", tone: "success" },
-  error: { label: "Erreur", tone: "danger" },
-  cancelled: { label: "Annulée", tone: "neutral" },
 };
 
 export const POST_STATUS: Record<PostStatus, { label: string; tone: Tone }> = {
@@ -78,7 +68,6 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger";
 
 const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
-const dayFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 const timeFmt = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" });
 
 export function formatDate(ts: number | null | undefined): string {
@@ -86,12 +75,21 @@ export function formatDate(ts: number | null | undefined): string {
   return dateFmt.format(new Date(ts * 1000));
 }
 
-export function formatDay(ts: number): string {
-  return dayFmt.format(new Date(ts * 1000));
-}
-
 export function formatTime(ts: number): string {
   return timeFmt.format(new Date(ts * 1000));
+}
+
+const shortDayFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+
+/** « aujourd'hui 18:00 », « demain 09:30 », « hier 21:15 » ou « le 12 déc. ». */
+export function shortWhen(ts: number): string {
+  const d = new Date(ts * 1000);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(d) - start(new Date())) / 86_400_000);
+  if (days === 0) return `aujourd'hui ${formatTime(ts)}`;
+  if (days === 1) return `demain ${formatTime(ts)}`;
+  if (days === -1) return `hier ${formatTime(ts)}`;
+  return `le ${shortDayFmt.format(d)}`;
 }
 
 export function relative(ts: number | null | undefined): string {

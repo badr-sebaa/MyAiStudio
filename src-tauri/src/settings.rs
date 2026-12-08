@@ -80,6 +80,8 @@ impl Default for VisualSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VoiceSettings {
+    /// elevenlabs | openai
+    pub provider: String,
     pub voice_id: String,
     pub voice_name: String,
     pub model_id: String,
@@ -93,6 +95,7 @@ pub struct VoiceSettings {
 impl Default for VoiceSettings {
     fn default() -> Self {
         VoiceSettings {
+            provider: "elevenlabs".into(),
             // « George » : voix par défaut d'ElevenLabs, disponible sur tous les comptes.
             voice_id: "JBFqnCBsd6RMkjVDRZzb".into(),
             voice_name: "George".into(),
@@ -417,6 +420,7 @@ mod tests {
         assert_eq!(s.language, "english");
         assert_eq!(s.voice.voice_id, "abc");
         assert_eq!(s.voice.model_id, "eleven_multilingual_v2");
+        assert_eq!(s.voice.provider, "elevenlabs");
         assert_eq!(s.fps, 30);
     }
 }
