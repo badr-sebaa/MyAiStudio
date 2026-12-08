@@ -7,6 +7,7 @@ import { useMemo, type ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { Button, Progress } from "../../components/ui";
 import { shortName, useVsCatalog, VsStatusLine } from "../../components/VoiceStudio";
+import type { VsEngine, VsStatus } from "../../lib/types";
 import Book from "./Book";
 import Dub from "./Dub";
 import { PlayerBar, PlayerProvider } from "./player";
@@ -108,18 +109,25 @@ export default function VoiceStudioPage() {
   );
 }
 
+/** État en quelques mots, sous le nom de VoiceStudio. */
+function statusLabel(st: VsStatus | undefined, active: VsEngine | undefined) {
+  if (!st) return "Recherche…";
+  if (st.state === "ready") return [st.version && `v${st.version}`, active ? shortName(active) : st.engine].filter(Boolean).join(" · ") || "Prêt";
+  if (st.app?.installing) return "Installation…";
+  if (st.state === "starting") return "Démarre…";
+  if (st.state === "setup") return "À configurer";
+  if (st.state === "error") return "Ne répond pas";
+  if (st.app?.unsupported) return "Pas disponible ici";
+  if (st.app && !st.app.installed) return "Pas installé";
+  return "Pas lancé";
+}
+
 function Sidebar() {
   const { catalog, voices, active, jobs } = useVs();
   const navigate = useNavigate();
   const st = catalog?.status;
   const running = jobs.filter((j) => j.status === "running");
-  const statusText = !st
-    ? "Recherche…"
-    : st.state === "ready"
-      ? [st.version && `v${st.version}`, active ? shortName(active) : st.engine].filter(Boolean).join(" · ") || "Prêt"
-      : st.state === "starting"
-        ? "Démarre…"
-        : "Pas lancé";
+  const statusText = statusLabel(st, active);
   return (
     <aside className="flex min-h-0 flex-col border-r border-line bg-black/10">
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
@@ -132,7 +140,11 @@ function Sidebar() {
             <span
               className={clsx(
                 "size-1.5 shrink-0 rounded-full",
-                st?.state === "ready" ? "bg-emerald-400 shadow-[0_0_6px_rgb(52_211_153/0.9)]" : st?.state === "starting" ? "bg-amber-300" : "bg-ink-3",
+                st?.state === "ready"
+                  ? "bg-emerald-400 shadow-[0_0_6px_rgb(52_211_153/0.9)]"
+                  : st?.state === "starting" || st?.state === "setup"
+                    ? "bg-amber-300"
+                    : "bg-ink-3",
               )}
             />
             <span className="truncate">{statusText}</span>

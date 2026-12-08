@@ -121,6 +121,8 @@ pub struct VoiceStudioSettings {
     pub fallback: bool,
     pub fallback_voice_id: String,
     pub fallback_voice_name: String,
+    /// Démarre l'application VoiceStudio en arrière-plan quand MyIAStudio en a besoin.
+    pub auto_start: bool,
 }
 
 impl Default for VoiceStudioSettings {
@@ -130,6 +132,7 @@ impl Default for VoiceStudioSettings {
             fallback: true,
             fallback_voice_id: "JBFqnCBsd6RMkjVDRZzb".into(),
             fallback_voice_name: "George".into(),
+            auto_start: true,
         }
     }
 }

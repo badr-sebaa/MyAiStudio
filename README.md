@@ -59,7 +59,7 @@ Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** cl
 - Formats : 9:16 (Shorts, TikTok, Reels), 16:9 ou 1:1.
 
 ### L'onglet VoiceStudio
-Il reprend l'organisation de l'application VoiceStudio et s'utilise seul, sans projet vidéo. VoiceStudio doit être installé et lancé : voir [Voix](#2-voix).
+Il reprend l'organisation de l'application VoiceStudio et s'utilise seul, sans projet vidéo. Pas encore installé ? L'onglet propose de l'installer en un clic. Ensuite, MyIAStudio le démarre tout seul quand tu ouvres l'onglet : voir [Voix](#2-voix).
 
 | Rubrique | Ce qu'elle fait |
 |---|---|
@@ -140,10 +140,16 @@ Choisis Claude, GPT ou Gemini, puis colle la clé API demandée.
 - **ElevenLabs** : crée une clé sur https://elevenlabs.io/app/settings/api-keys avec les accès **Text to Speech**, **Voices (lecture)** et **User (lecture)**. Ajoute **Speech to Text** si tu utilises Scribe pour les sous-titres. Colle-la dans la ligne **Voix**, puis choisis ta voix et écoute-la avec ▶.
 - **Ajouter un compte de secours** enchaîne plusieurs comptes : quand l'un n'a plus de crédits, le suivant prend le relais tout seul.
 - **OpenAI** : la même clé que pour GPT. Les sous-titres sont alors synchronisés grâce à Whisper.
-- **VoiceStudio** : gratuit et sans clé, les voix sont fabriquées sur ton ordinateur.
-  1. Installe l'application depuis https://voicestudio.sh/fr/ et ouvre-la. Au premier lancement, elle télécharge son modèle de voix.
-  2. Dans **Paramètres → Voix**, choisis **VoiceStudio** : MyIAStudio la trouve tout seul et affiche « VoiceStudio prêt ».
-  3. Choisis le moteur et la voix, puis écoute un essai avec ▶.
+- **VoiceStudio** : gratuit et sans clé, les voix sont fabriquées sur ton ordinateur (Windows, Linux, ou Mac avec puce Apple).
+  1. Dans **Paramètres → Voix**, choisis **VoiceStudio**, puis clique sur **Installer VoiceStudio** (le même bouton est dans l'onglet VoiceStudio). MyIAStudio télécharge la dernière version officielle sur GitHub (environ 200 Mo), vérifie son empreinte, puis l'installe :
+     - Mac : dans Applications ;
+     - Windows : pour ton compte seulement, sans droits administrateur ;
+     - Linux : dans `~/.local/bin`.
+  2. La fenêtre de VoiceStudio s'ouvre : termine sa configuration, une seule fois (ses options et un moteur de voix à télécharger).
+  3. C'est tout : quand MyIAStudio a besoin d'une voix, il démarre VoiceStudio tout seul, en arrière-plan et sans fenêtre. « VoiceStudio prêt » s'affiche. VoiceStudio s'arrête de lui-même après 10 minutes sans travail.
+  4. Choisis le moteur et la voix, puis écoute un essai avec ▶.
+
+  Déjà installé depuis https://voicestudio.sh/fr/ ? MyIAStudio le trouve tout seul. Les mises à jour se font dans VoiceStudio lui-même. Sur un Mac Intel, VoiceStudio ne sait pas fabriquer les voix : garde ElevenLabs ou OpenAI.
 
   Les boutons sous la ligne Voix donnent accès au reste :
   - **Cloner une voix** : 10 à 30 secondes d'enregistrement (audio ou vidéo), une seule personne qui parle, sans musique. Uniquement ta voix, ou celle d'une personne qui a donné son accord.
@@ -153,6 +159,7 @@ Choisis Claude, GPT ou Gemini, puis colle la clé API demandée.
 
   Dans **Plus de réglages** :
   - la vitesse de lecture ;
+  - **Démarrer VoiceStudio tout seul** (activé au départ) : décoche-le pour le démarrer toi-même avec le bouton **Démarrer VoiceStudio** ;
   - la **voix de secours ElevenLabs** : si VoiceStudio n'est pas lancé au moment de générer, elle lit toute la vidéo, pour ne jamais mélanger deux voix ;
   - l'adresse et la clé d'accès, seulement si VoiceStudio tourne sur un autre ordinateur.
 
@@ -331,7 +338,8 @@ src/                     Interface React
 src-tauri/src/
   commands/              Commandes appelées par l'interface
   pipeline/              Chat du Studio (plan, description, hashtags) → voix → visuels → sous-titres → montage
-  providers/             Claude, GPT, Gemini, ElevenLabs (multi-comptes), voix OpenAI, VoiceStudio (local), fal.ai, Pexels, visuels
+  providers/             Claude, GPT, Gemini, ElevenLabs (multi-comptes), voix OpenAI, VoiceStudio (local, installation
+                         et démarrage automatique dans voicestudio/app.rs), fal.ai, Pexels, visuels
   media/                 FFmpeg (détection, téléchargement, Ken Burns) et sous-titres ASS
   social/                OAuth, YouTube, TikTok, Instagram, planificateur des publications
   db.rs, models.rs       Base SQLite
@@ -361,7 +369,7 @@ Sur un dépôt privé, les minutes GitHub Actions sont limitées par mois, et le
 - **Clés et jetons** : ils sont chiffrés (AES-256-GCM).
   - Sous Windows, la clé de chiffrement est rangée dans le Gestionnaire d'identification.
   - Ailleurs, elle est dans un fichier protégé du dossier de données.
-- **Réseau** : aucune télémétrie. Les requêtes partent directement vers les services que tu as configurés : fournisseurs d'IA, ElevenLabs, Pexels, YouTube, TikTok, Meta. Les échanges avec VoiceStudio restent sur ton ordinateur (adresse locale), sauf si tu indiques l'adresse d'un autre ordinateur.
+- **Réseau** : aucune télémétrie. Les requêtes partent directement vers les services que tu as configurés : fournisseurs d'IA, ElevenLabs, Pexels, YouTube, TikTok, Meta. Les échanges avec VoiceStudio restent sur ton ordinateur (adresse locale), sauf si tu indiques l'adresse d'un autre ordinateur. L'installation de VoiceStudio télécharge ses fichiers officiels sur GitHub (`api.github.com`, `github.com`).
 
 ---
 
@@ -377,7 +385,10 @@ Sur un dépôt privé, les minutes GitHub Actions sont limitées par mois, et le
 | TikTok : vidéo visible par toi seul | Application non auditée : voir [TikTok](#tiktok). |
 | Instagram : « aucun compte professionnel trouvé » | Passe le compte en professionnel, relie-le à une Page Facebook et coche cette Page pendant la connexion. |
 | ElevenLabs : « unusual activity » | Offre gratuite bloquée par ElevenLabs : utilise un compte payant. |
-| VoiceStudio : « n'est pas lancé » | Ouvre l'application VoiceStudio et attends la fin de son démarrage. S'il tourne sur un autre ordinateur, indique son adresse dans Paramètres → Voix → Plus de réglages. |
+| VoiceStudio : « n'est pas lancé » | Clique sur **Démarrer VoiceStudio**, ou active « Démarrer VoiceStudio tout seul » dans Paramètres → Voix → Plus de réglages. S'il ne démarre toujours pas, clique sur **Ouvrir VoiceStudio** : sa fenêtre montre ce qui bloque. S'il tourne sur un autre ordinateur, indique son adresse dans Plus de réglages. |
+| VoiceStudio : « Termine la configuration » | Clique sur **Ouvrir VoiceStudio** et termine sa configuration dans sa fenêtre (une seule fois). |
+| VoiceStudio : installation impossible | Vérifie ta connexion à Internet, puis clique sur **Réessayer l'installation**. Si GitHub refuse (trop de demandes), réessaie un peu plus tard, ou installe-le depuis https://voicestudio.sh/fr/ : MyIAStudio le trouve tout seul. |
+| VoiceStudio sur un Mac Intel | VoiceStudio demande une puce Apple pour fabriquer les voix. Utilise ElevenLabs ou OpenAI, ou un VoiceStudio lancé sur un autre ordinateur (son adresse dans Plus de réglages). |
 | VoiceStudio : sous-titres impossibles | Installe un modèle de transcription dans la bibliothèque de modèles de VoiceStudio, ou choisis « Synchronisés sur la voix ». |
 | VoiceStudio : effets sonores indisponibles | Ils demandent une carte graphique NVIDIA. Installe le modèle d'effets sonores dans VoiceStudio, puis clique sur **Revérifier**. |
 | VoiceStudio : « Garder la façon de parler » refusé | Installe le moteur CosyVoice dans VoiceStudio. Sans lui, décoche l'option (impossible pour une vidéo). |

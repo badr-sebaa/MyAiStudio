@@ -18,9 +18,11 @@ import type {
   VsBookRequest,
   VsCatalog,
   VsDubRequest,
+  VsInstall,
   VsJob,
   VsSfxStatus,
   VsSpeakRequest,
+  VsStatus,
   VsTake,
   VsTranscriptLine,
   VsVoice,
@@ -28,6 +30,11 @@ import type {
 
 const now = Math.floor(Date.now() / 1000);
 const H = 3600;
+
+// VoiceStudio : « ?vs=… » dans l'adresse montre les autres états : starting, setup, offline (ne démarre pas tout seul),
+// manual (démarrage automatique coupé), notinstalled, installerror, intel, error, remote.
+const vsState = (typeof location !== "undefined" && new URLSearchParams(location.search).get("vs")) || "ready";
+
 /** Médias de démonstration (servis uniquement par les scripts de capture d'écran). */
 const DEMO = "https://demo.myiastudio.local";
 
@@ -65,7 +72,13 @@ const settings: AppSettings = {
     speed: 1.05,
     speakerBoost: true,
   },
-  voicestudio: { url: "http://127.0.0.1:3900", fallback: true, fallbackVoiceId: "JBFqnCBsd6RMkjVDRZzb", fallbackVoiceName: "George" },
+  voicestudio: {
+    url: vsState === "remote" ? "http://192.168.1.20:3900" : "http://127.0.0.1:3900",
+    fallback: true,
+    fallbackVoiceId: "JBFqnCBsd6RMkjVDRZzb",
+    fallbackVoiceName: "George",
+    autoStart: vsState !== "manual",
+  },
   subtitles: {
     enabled: true,
     source: "alignment",
@@ -326,21 +339,100 @@ const prompts: PromptTemplate[] = ["chat", "script", "analysis", "metadata"].map
 
 const delay = <T,>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms));
 
-// VoiceStudio : « ?vs=offline » ou « ?vs=starting » dans l'adresse montre les autres états.
-const vsState = (typeof location !== "undefined" && new URLSearchParams(location.search).get("vs")) || "ready";
 const vsVoices: VsVoice[] = [
   { id: "a3f9c2e1b7d04f6e8a2c", name: "Ma voix", kind: "clone", language: "French", description: "" },
   { id: "c81d4e7f2a9b40c3b5e6", name: "Conteuse douce", kind: "design", language: "Auto", description: "female, middle-aged, low pitch" },
 ];
-const vsCatalog = (): VsCatalog => ({
-  status:
-    vsState === "ready"
-      ? { state: "ready", url: "http://127.0.0.1:3900", version: "0.5.10", engine: "omnivoice", device: "cuda", message: null }
-      : vsState === "starting"
-        ? { state: "starting", url: "http://127.0.0.1:3900", version: "0.5.10", engine: null, device: null, message: "Chargement du modèle de voix" }
-        : { state: "offline", url: "http://127.0.0.1:3900", version: null, engine: null, device: null, message: null },
+/** VoiceStudio simulé : change avec l'installation, « Ouvrir VoiceStudio » et « Démarrer VoiceStudio ». */
+const vsSim = { state: vsState, readyAt: 0, install: null as VsInstall | null, installStart: 0 };
+const vsInstallRunning = () => vsSim.install?.stage === "download" || vsSim.install?.stage === "install";
+
+/** Avancement simulé : 6 s de téléchargement, 3 s d'installation. */
+function vsInstallNow(): VsInstall | null {
+  const i = vsSim.install;
+  if (!i || !vsInstallRunning()) return i;
+  const t = (Date.now() - vsSim.installStart) / 1000;
+  const total = 182_400_000;
+  if (t < 6) vsSim.install = { ...i, version: "0.5.10", total, received: Math.round((total * t) / 6) };
+  else if (vsState === "installerror")
+    vsSim.install = {
+      ...i,
+      stage: "error",
+      received: total,
+      total,
+      message: "Le fichier téléchargé ne correspond pas à celui publié par VoiceStudio : installation arrêtée.",
+    };
+  else if (t < 9) vsSim.install = { ...i, stage: "install", received: total, total };
+  else {
+    vsSim.install = {
+      ...i,
+      stage: "done",
+      received: total,
+      total,
+      message: "VoiceStudio est installé. Sa fenêtre s'ouvre : termine sa configuration (une seule fois). Ensuite, MyIAStudio le démarre tout seul.",
+    };
+    vsSim.state = "setup";
+  }
+  return vsSim.install;
+}
+
+/** « Ouvrir » ou « Démarrer » : VoiceStudio démarre, puis est prêt quelques secondes plus tard. */
+function vsLaunch() {
+  if (vsSim.state === "notinstalled" || vsSim.state === "installerror" || vsSim.state === "intel") throw "VoiceStudio n'est pas installé sur cet ordinateur.";
+  if (vsSim.state !== "ready") {
+    vsSim.state = "starting";
+    vsSim.readyAt = Date.now() + 5000;
+  }
+}
+
+function vsStatus(): VsStatus {
+  vsInstallNow();
+  if (vsSim.state === "starting" && vsSim.readyAt && Date.now() >= vsSim.readyAt) vsSim.state = "ready";
+  const url = "http://127.0.0.1:3900";
+  const app = { installed: true, unsupported: null, autoStart: vsState !== "manual", installing: vsInstallRunning() };
+  const off = { url, version: null, engine: null, device: null, app };
+  switch (vsSim.state) {
+    case "ready":
+      return { state: "ready", url, version: "0.5.10", engine: "omnivoice", device: "cuda", message: null, app };
+    case "starting":
+      return { ...off, state: "starting", version: "0.5.10", message: vsSim.readyAt ? "VoiceStudio démarre…" : "VoiceStudio prépare ses composants…" };
+    case "setup":
+      return {
+        ...off,
+        state: "setup",
+        message:
+          "VoiceStudio est installé, mais sa configuration n'est pas terminée. Ouvre-le une fois pour choisir tes options et télécharger un moteur de voix : ensuite, MyIAStudio le démarre tout seul.",
+      };
+    case "manual":
+      return { ...off, state: "offline", message: "VoiceStudio est installé, mais pas lancé." };
+    case "notinstalled":
+    case "installerror":
+      return { ...off, state: "offline", message: "VoiceStudio n'est pas installé sur cet ordinateur.", app: { ...app, installed: false } };
+    case "intel":
+      return {
+        ...off,
+        state: "offline",
+        message: "VoiceStudio n'est pas lancé sur cet ordinateur.",
+        app: {
+          ...app,
+          installed: false,
+          unsupported:
+            "VoiceStudio demande un Mac avec puce Apple (M1 ou plus récent) : sur un Mac Intel, il ne sait pas fabriquer les voix. Garde ElevenLabs ou OpenAI pour la voix.",
+        },
+      };
+    case "error":
+      return { ...off, state: "error", message: "VoiceStudio n'a pas pu démarrer son moteur de voix. Ouvre-le pour voir ce qui bloque." };
+    case "remote":
+      return { ...off, state: "offline", url: "http://192.168.1.20:3900", message: "VoiceStudio n'est pas lancé sur cet ordinateur.", app: null };
+    default:
+      return { ...off, state: "offline", message: "VoiceStudio ne démarre pas tout seul. Ouvre-le une fois pour voir ce qui bloque." };
+  }
+}
+
+const vsCatalogOf = (status: VsStatus, ready = status.state === "ready"): VsCatalog => ({
+  status,
   engines:
-    vsState === "ready"
+    ready
       ? [
           { id: "omnivoice", name: "VoiceStudio (k2-fsa/OmniVoice, 600+ languages)", available: true, reason: null, cloning: true, design: true, presets: [], device: "cuda" },
           { id: "voxcpm2", name: "VoxCPM2 (30 langs, studio 48 kHz, voice design)", available: true, reason: null, cloning: true, design: true, presets: [], device: "cuda" },
@@ -357,8 +449,9 @@ const vsCatalog = (): VsCatalog => ({
           { id: "cosyvoice", name: "CosyVoice 3 (9 langs, zero-shot, instruct, Apache-2.0)", available: false, reason: "Moteur non installé", cloning: true, design: false, presets: [], device: null },
         ]
       : [],
-  voices: vsState === "ready" ? vsVoices : [],
+  voices: ready ? vsVoices : [],
 });
+const vsCatalog = () => vsCatalogOf(vsStatus());
 const vsArchetypes: VsArchetype[] = [
   { id: "documentary-narrator", name: "Documentary Narrator", icon: "book-open", useCase: "narration", gender: "male", age: "middle-aged", whisper: false, language: "English", featured: true },
   { id: "bedtime-storyteller", name: "Bedtime Storyteller", icon: "moon", useCase: "narration", gender: "female", age: "elderly", whisper: false, language: "English", featured: true },
@@ -691,9 +784,24 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
 
     // VoiceStudio
     case "voicestudio_status":
-      return delay(vsCatalog().status);
+      return delay(vsStatus());
     case "voicestudio_catalog":
       return delay(vsCatalog(), 300);
+    case "voicestudio_install": {
+      if (vsInstallRunning()) throw "VoiceStudio est déjà en cours d'installation.";
+      vsSim.install = { stage: "download", version: "", received: 0, total: 0, message: null };
+      vsSim.installStart = Date.now();
+      return delay(vsSim.install);
+    }
+    case "voicestudio_install_state":
+      return delay(vsInstallNow(), 60);
+    case "voicestudio_install_cancel":
+      if (vsInstallRunning()) vsSim.install = { ...vsSim.install!, stage: "cancelled", message: "Installation annulée." };
+      return delay(null);
+    case "voicestudio_open":
+    case "voicestudio_start":
+      vsLaunch();
+      return delay(null, 300);
     case "voicestudio_clone":
     case "voicestudio_design": {
       const v: VsVoice = {

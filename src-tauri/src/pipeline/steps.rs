@@ -71,8 +71,8 @@ async fn pick_tts(ctx: &Ctx, project: &Project) -> AppResult<Tts> {
     match v.provider.as_str() {
         "openai" => Ok(Tts::OpenAi),
         "voicestudio" => {
-            // VoiceStudio qui démarre : on patiente un peu (chargement des modèles).
-            let wait = voicestudio::connect(core, Duration::from_secs(180), |msg| ctx.step("voice", "running", 0.0, Some(msg)));
+            // VoiceStudio démarré pour l'occasion, ou qui charge ses modèles : on patiente un peu.
+            let wait = voicestudio::connect(core, Duration::from_secs(300), |msg| ctx.step("voice", "running", 0.0, Some(msg)));
             let found = tokio::select! {
                 r = wait => r,
                 _ = ctx.cancel.cancelled() => return Err(AppError::Cancelled),
@@ -99,7 +99,7 @@ async fn pick_tts(ctx: &Ctx, project: &Project) -> AppResult<Tts> {
                         "warn",
                         format!(
                             "{why} Voix de secours ElevenLabs « {} » utilisée pour cette vidéo. \
-                             Pour reprendre ta voix VoiceStudio : lance VoiceStudio, puis refais la voix.",
+                             Pour reprendre ta voix VoiceStudio, refais la voix une fois VoiceStudio prêt.",
                             backup.voice_name
                         ),
                     );

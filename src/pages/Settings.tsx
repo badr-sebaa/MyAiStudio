@@ -647,8 +647,8 @@ export default function Settings() {
                 onVs={(voicestudio) => {
                   const next = { ...s, voicestudio };
                   update(next);
-                  // Nouvelle adresse : enregistrée tout de suite pour revérifier VoiceStudio à cette adresse.
-                  if (voicestudio.url !== s.voicestudio.url) void api.saveSettings(next).then(vsCat.reload, () => {});
+                  // Nouvelle adresse ou démarrage automatique : enregistrés tout de suite pour revérifier VoiceStudio.
+                  if (voicestudio.url !== s.voicestudio.url || voicestudio.autoStart !== s.voicestudio.autoStart) void api.saveSettings(next).then(vsCat.reload, () => {});
                 }}
                 onKeyChanged={() => {
                   loadKeys();
