@@ -80,10 +80,12 @@ impl Default for VisualSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VoiceSettings {
-    /// elevenlabs | openai
+    /// elevenlabs | openai | voicestudio
     pub provider: String,
+    /// VoiceStudio : identifiant d'une voix enregistrée, « default » ou voix intégrée au moteur.
     pub voice_id: String,
     pub voice_name: String,
+    /// VoiceStudio : moteur (vide = moteur actif dans VoiceStudio).
     pub model_id: String,
     pub stability: f32,
     pub similarity_boost: f32,
@@ -109,11 +111,35 @@ impl Default for VoiceSettings {
     }
 }
 
+/// VoiceStudio : application de voix gratuite installée sur l'ordinateur (réglages globaux).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VoiceStudioSettings {
+    /// Adresse de VoiceStudio (sur cet ordinateur par défaut).
+    pub url: String,
+    /// Si VoiceStudio n'est pas lancé : voix de secours ElevenLabs (si un compte est configuré).
+    pub fallback: bool,
+    pub fallback_voice_id: String,
+    pub fallback_voice_name: String,
+}
+
+impl Default for VoiceStudioSettings {
+    fn default() -> Self {
+        VoiceStudioSettings {
+            url: crate::providers::voicestudio::DEFAULT_URL.into(),
+            fallback: true,
+            fallback_voice_id: "JBFqnCBsd6RMkjVDRZzb".into(),
+            fallback_voice_name: "George".into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SubtitleSettings {
     pub enabled: bool,
-    /// alignment (horodatage ElevenLabs, gratuit) | whisper (OpenAI) | scribe (ElevenLabs STT)
+    /// alignment (horodatage de la voix, gratuit) | whisper (OpenAI) | scribe (ElevenLabs STT)
+    /// | voicestudio (transcription locale gratuite)
     pub source: String,
     pub font: String,
     /// Taille en pixels pour une vidéo de 1080 px de large
@@ -219,6 +245,7 @@ pub struct AppSettings {
     pub transcription: String,
     pub visuals: VisualSettings,
     pub voice: VoiceSettings,
+    pub voicestudio: VoiceStudioSettings,
     pub subtitles: SubtitleSettings,
     pub music_path: String,
     pub music_volume: f32,
@@ -246,6 +273,7 @@ impl Default for AppSettings {
             transcription: "openai".into(),
             visuals: VisualSettings::default(),
             voice: VoiceSettings::default(),
+            voicestudio: VoiceStudioSettings::default(),
             subtitles: SubtitleSettings::default(),
             music_path: String::new(),
             music_volume: 0.12,
@@ -422,5 +450,8 @@ mod tests {
         assert_eq!(s.voice.model_id, "eleven_multilingual_v2");
         assert_eq!(s.voice.provider, "elevenlabs");
         assert_eq!(s.fps, 30);
+        // Réglages d'avant VoiceStudio : valeurs par défaut.
+        assert_eq!(s.voicestudio.url, "http://127.0.0.1:3900");
+        assert!(s.voicestudio.fallback);
     }
 }

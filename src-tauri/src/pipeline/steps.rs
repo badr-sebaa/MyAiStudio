@@ -6,11 +6,14 @@ use crate::error::{AppError, AppResult};
 use crate::media::ffmpeg::{wav_duration, FinalRender};
 use crate::media::subtitles::{self, Cue, Overlay};
 use crate::models::{self, Project, Scene};
-use crate::providers::{elevenlabs, openai, visuals, Word};
+use crate::providers::elevenlabs::TtsOutput;
+use crate::providers::{elevenlabs, openai, visuals, voicestudio, Word};
+use crate::settings::VoiceSettings;
 use futures_util::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 fn scene_ok_audio(s: &Scene) -> bool {
     s.audio_path.as_ref().map(|p| Path::new(p).exists()).unwrap_or(false) && s.audio_duration.unwrap_or(0.0) > 0.0
@@ -27,23 +30,121 @@ fn tts_text(s: &str) -> String {
 
 // ───────────────────────────── Voix ─────────────────────────────
 
+/// Qui a fabriqué la voix d'une scène (pour ne jamais mélanger deux voix dans une vidéo).
+fn voice_family(account: Option<&str>) -> &'static str {
+    match account {
+        Some(voicestudio::LABEL) => "voicestudio",
+        Some("OpenAI") => "openai",
+        _ => "elevenlabs",
+    }
+}
+
+/// Service de voix utilisé pour cette génération.
+enum Tts {
+    OpenAi,
+    Eleven(VoiceSettings),
+    Studio { http: reqwest::Client, conn: voicestudio::Conn, language: Option<&'static str> },
+}
+
+impl Tts {
+    fn family(&self) -> &'static str {
+        match self {
+            Tts::OpenAi => "openai",
+            Tts::Eleven(_) => "elevenlabs",
+            Tts::Studio { .. } => "voicestudio",
+        }
+    }
+}
+
+fn display_name(v: &VoiceSettings) -> String {
+    if v.voice_name.trim().is_empty() {
+        v.voice_id.clone()
+    } else {
+        v.voice_name.clone()
+    }
+}
+
+/// Choisit le service. VoiceStudio fermé → voix de secours ElevenLabs, si elle est activée et qu'un compte existe.
+async fn pick_tts(ctx: &Ctx, project: &Project) -> AppResult<Tts> {
+    let core = ctx.core();
+    let v = &project.config.voice;
+    match v.provider.as_str() {
+        "openai" => Ok(Tts::OpenAi),
+        "voicestudio" => {
+            // VoiceStudio qui démarre : on patiente un peu (chargement des modèles).
+            let wait = voicestudio::connect(core, Duration::from_secs(180), |msg| ctx.step("voice", "running", 0.0, Some(msg)));
+            let found = tokio::select! {
+                r = wait => r,
+                _ = ctx.cancel.cancelled() => return Err(AppError::Cancelled),
+            };
+            match found {
+                Ok((http, conn)) => {
+                    Ok(Tts::Studio { http, conn, language: voicestudio::language_code(&project.config.language) })
+                }
+                Err(st) => {
+                    let why = voicestudio::unavailable_message(&st);
+                    let s = core.settings().voicestudio;
+                    let id = s.fallback_voice_id.trim().to_string();
+                    if !s.fallback || id.is_empty() || elevenlabs::any_key(core).is_err() {
+                        return Err(AppError::Msg(why));
+                    }
+                    let backup = VoiceSettings {
+                        provider: "elevenlabs".into(),
+                        voice_name: if s.fallback_voice_name.trim().is_empty() { id.clone() } else { s.fallback_voice_name.clone() },
+                        voice_id: id,
+                        speed: v.speed.clamp(0.7, 1.2),
+                        ..VoiceSettings::default()
+                    };
+                    ctx.log(
+                        "warn",
+                        format!(
+                            "{why} Voix de secours ElevenLabs « {} » utilisée pour cette vidéo. \
+                             Pour reprendre ta voix VoiceStudio : lance VoiceStudio, puis refais la voix.",
+                            backup.voice_name
+                        ),
+                    );
+                    Ok(Tts::Eleven(backup))
+                }
+            }
+        }
+        _ => Ok(Tts::Eleven(v.clone())),
+    }
+}
+
 pub async fn voice(ctx: &Ctx, project: &Project) -> AppResult<()> {
     let core = ctx.core();
     let db = &core.db;
-    let scenes = models::list_scenes(db, &ctx.project_id)?;
-    let todo: Vec<&Scene> = scenes.iter().filter(|s| !scene_ok_audio(s)).collect();
-    if todo.is_empty() {
+    let mut scenes = models::list_scenes(db, &ctx.project_id)?;
+    if scenes.iter().all(scene_ok_audio) {
         ctx.step("voice", "done", 1.0, Some("Voix déjà générée"));
         return Ok(());
     }
     let ff = core.ffmpeg().await?;
     let dir = Path::new(&project.dir).join("scenes");
     std::fs::create_dir_all(&dir)?;
+    let tts = pick_tts(ctx, project).await?;
+    // Une seule voix par vidéo : des scènes faites par un autre service (voix de secours,
+    // VoiceStudio revenu entre-temps...) sont refaites avec celui-ci.
+    if scenes.iter().any(|s| scene_ok_audio(s) && voice_family(s.voice_account.as_deref()) != tts.family()) {
+        for s in &scenes {
+            models::clear_scene_audio(db, &ctx.project_id, s.idx)?;
+        }
+        scenes = models::list_scenes(db, &ctx.project_id)?;
+        ctx.log("info", "Toute la voix est refaite pour garder la même voix dans toute la vidéo.");
+    }
+    let todo: Vec<&Scene> = scenes.iter().filter(|s| !scene_ok_audio(s)).collect();
     let v = &project.config.voice;
-    let use_openai = v.provider == "openai";
-    let provider = if use_openai { "OpenAI" } else { "ElevenLabs" };
-    let name = if v.voice_name.is_empty() { &v.voice_id } else { &v.voice_name };
-    ctx.log("info", format!("Voix : {provider} « {name} » ({})", v.model_id));
+    let label = match &tts {
+        Tts::OpenAi => format!("OpenAI « {} » ({})", display_name(v), v.model_id),
+        Tts::Eleven(e) => format!("ElevenLabs « {} » ({})", display_name(e), e.model_id),
+        Tts::Studio { conn, .. } => format!(
+            "VoiceStudio « {} » ({}, {})",
+            display_name(v),
+            if v.model_id.trim().is_empty() { "moteur actif" } else { v.model_id.as_str() },
+            conn.base
+        ),
+    };
+    ctx.log("info", format!("Voix : {label}"));
     let total = todo.len();
     for (n, scene) in todo.into_iter().enumerate() {
         ctx.check()?;
@@ -52,16 +153,18 @@ pub async fn voice(ctx: &Ctx, project: &Project) -> AppResult<()> {
         let prev = i.checked_sub(1).and_then(|p| scenes.get(p)).map(|s| tts_text(&s.narration));
         let next = scenes.get(i + 1).map(|s| tts_text(&s.narration));
         let text = tts_text(&scene.narration);
-        let tts = async {
-            if use_openai {
-                let audio = openai::speech(core, &v.model_id, &v.voice_id, &text, v.speed).await?;
-                Ok(elevenlabs::TtsOutput { audio, alignment: serde_json::Value::Null, account_label: "OpenAI".into() })
-            } else {
-                elevenlabs::pool_tts(core, v, &text, prev.as_deref(), next.as_deref()).await
+        let speak = async {
+            match &tts {
+                Tts::OpenAi => {
+                    let audio = openai::speech(core, &v.model_id, &v.voice_id, &text, v.speed).await?;
+                    Ok(TtsOutput { audio, alignment: serde_json::Value::Null, account_label: "OpenAI".into() })
+                }
+                Tts::Eleven(e) => elevenlabs::pool_tts(core, e, &text, prev.as_deref(), next.as_deref()).await,
+                Tts::Studio { http, conn, language } => voicestudio::tts(http, conn, v, &text, *language).await,
             }
         };
         let out = tokio::select! {
-            r = tts => r,
+            r = speak => r,
             _ = ctx.cancel.cancelled() => return Err(AppError::Cancelled),
         };
         let out = match out {
@@ -85,7 +188,11 @@ pub async fn voice(ctx: &Ctx, project: &Project) -> AppResult<()> {
             &out.alignment.to_string(),
             &out.account_label,
         )?;
-        ctx.log("info", format!("Voix scène {} : {:.1} s (compte « {} »)", i + 1, duration, out.account_label));
+        let by = match out.account_label.as_str() {
+            voicestudio::LABEL | "OpenAI" => out.account_label.clone(),
+            other => format!("compte « {other} »"),
+        };
+        ctx.log("info", format!("Voix scène {} : {:.1} s ({by})", i + 1, duration));
         ctx.changed();
     }
     // Toute nouvelle voix change le minutage : sous-titres et rendu à refaire.
@@ -231,13 +338,13 @@ pub async fn subtitles(ctx: &Ctx, project: &Project) -> AppResult<()> {
     // Une voix OpenAI n'a pas d'horodatage par mot : Whisper le retrouve (même clé OpenAI).
     let source = if cfg.source == "alignment" && project.config.voice.provider == "openai" { "whisper" } else { cfg.source.as_str() };
     let words: Vec<Word> = match source {
-        "whisper" | "scribe" => {
+        "whisper" | "scribe" | "voicestudio" => {
             let voice = concat_voice(ctx, project, &scenes).await?;
             ctx.log("info", "Transcription de la voix pour les sous-titres...");
-            let t = if source == "whisper" {
-                openai::transcribe(core, &voice, None).await?
-            } else {
-                elevenlabs::transcribe(core, &voice).await?
+            let t = match source {
+                "whisper" => openai::transcribe(core, &voice, None).await?,
+                "scribe" => elevenlabs::transcribe(core, &voice).await?,
+                _ => voicestudio::transcribe(core, &voice, voicestudio::language_code(&project.config.language)).await?,
             };
             t.words
         }
@@ -451,6 +558,14 @@ mod tests {
         let total: u32 = f.iter().sum();
         assert_eq!(total, ((1.517 + 2.233 + 0.9) * 30.0f64).round() as u32);
         assert_eq!(f[0], 46);
+    }
+
+    #[test]
+    fn voice_families() {
+        assert_eq!(voice_family(Some(voicestudio::LABEL)), "voicestudio");
+        assert_eq!(voice_family(Some("OpenAI")), "openai");
+        assert_eq!(voice_family(Some("Compte perso")), "elevenlabs");
+        assert_eq!(voice_family(None), "elevenlabs");
     }
 
     #[test]

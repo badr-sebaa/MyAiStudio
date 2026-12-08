@@ -19,16 +19,27 @@ export interface VisualSettings {
 }
 
 export interface VoiceSettings {
-  /** elevenlabs | openai */
+  /** elevenlabs | openai | voicestudio */
   provider: string;
+  /** VoiceStudio : voix enregistrée, « default » ou voix intégrée au moteur. */
   voiceId: string;
   voiceName: string;
+  /** VoiceStudio : moteur (vide = moteur actif de VoiceStudio). */
   modelId: string;
   stability: number;
   similarityBoost: number;
   style: number;
   speed: number;
   speakerBoost: boolean;
+}
+
+/** VoiceStudio : application de voix gratuite installée sur l'ordinateur. */
+export interface VoiceStudioSettings {
+  url: string;
+  /** Voix de secours ElevenLabs si VoiceStudio n'est pas lancé. */
+  fallback: boolean;
+  fallbackVoiceId: string;
+  fallbackVoiceName: string;
 }
 
 export interface SubtitleSettings {
@@ -82,6 +93,7 @@ export interface AppSettings {
   transcription: string;
   visuals: VisualSettings;
   voice: VoiceSettings;
+  voicestudio: VoiceStudioSettings;
   subtitles: SubtitleSettings;
   musicPath: string;
   musicVolume: number;
@@ -340,4 +352,74 @@ export interface Conversation {
 
 export interface ApprovedVideo extends Project {
   posts: Post[];
+}
+
+// ───────────────────────────── VoiceStudio ─────────────────────────────
+
+export interface VsStatus {
+  state: "ready" | "starting" | "offline" | "error";
+  url: string;
+  version: string | null;
+  engine: string | null;
+  device: string | null;
+  message: string | null;
+}
+
+export interface VsEngine {
+  id: string;
+  name: string;
+  available: boolean;
+  reason: string | null;
+  cloning: boolean;
+  design: boolean;
+  presets: string[];
+  device: string | null;
+}
+
+export interface VsVoice {
+  id: string;
+  name: string;
+  /** clone | design */
+  kind: string;
+  language: string | null;
+  description: string;
+}
+
+export interface VsCatalog {
+  status: VsStatus;
+  engines: VsEngine[];
+  voices: VsVoice[];
+}
+
+export interface VsArchetype {
+  id: string;
+  name: string;
+  icon: string;
+  useCase: string;
+  gender: string | null;
+  age: string | null;
+  whisper: boolean;
+  language: string;
+  featured: boolean;
+}
+
+export interface VsArchetypePage {
+  total: number;
+  items: VsArchetype[];
+}
+
+export interface VsDesignChoice {
+  gender: string;
+  age: string;
+  pitch: string;
+  whisper: boolean;
+  accent: string;
+}
+
+export interface VsArchetypeQuery {
+  q: string;
+  gender: string;
+  age: string;
+  featured: boolean;
+  offset: number;
 }

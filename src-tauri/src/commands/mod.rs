@@ -7,6 +7,7 @@ pub mod social;
 pub mod studio;
 pub mod styles;
 pub mod voices;
+pub mod voicestudio;
 
 use crate::state::Shared;
 

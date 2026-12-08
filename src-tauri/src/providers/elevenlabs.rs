@@ -141,6 +141,7 @@ pub async fn refresh_all(core: &Core) -> AppResult<Vec<ElevenAccount>> {
 }
 
 /// Résultat d'une synthèse vocale.
+#[derive(Debug)]
 pub struct TtsOutput {
     pub audio: Vec<u8>,
     /// JSON `{characters, character_start_times_seconds, character_end_times_seconds}`
@@ -435,6 +436,12 @@ pub async fn transcribe(core: &Core, path: &Path) -> AppResult<Transcript> {
         .send()
         .await?;
     let v: Value = crate::util::check_response(resp, "ElevenLabs Scribe").await?.json().await?;
+    Ok(parse_scribe(&v))
+}
+
+/// Réponse Scribe (`{text, words: [{text, start, end, type}]}`) → mots horodatés.
+/// Le même format est renvoyé par la transcription locale de VoiceStudio.
+pub fn parse_scribe(v: &Value) -> Transcript {
     let words = v["words"]
         .as_array()
         .map(|arr| {
@@ -450,7 +457,7 @@ pub async fn transcribe(core: &Core, path: &Path) -> AppResult<Transcript> {
                 .collect()
         })
         .unwrap_or_default();
-    Ok(Transcript { text: v["text"].as_str().unwrap_or("").to_string(), words })
+    Transcript { text: v["text"].as_str().unwrap_or("").to_string(), words }
 }
 
 #[cfg(test)]

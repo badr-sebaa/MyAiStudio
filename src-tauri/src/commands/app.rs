@@ -5,7 +5,7 @@ use crate::bail;
 use crate::error::{AppError, AppResult};
 use crate::models::{self, Post, Project};
 use crate::prompts::{self, PromptTemplate};
-use crate::providers::{elevenlabs, fal, gemini, llm, openai, ModelInfo};
+use crate::providers::{elevenlabs, fal, gemini, llm, openai, voicestudio, ModelInfo};
 use crate::settings::{self, AppSettings};
 use crate::social::{instagram, tiktok, youtube};
 use crate::util::{mask_secret, now};
@@ -109,6 +109,7 @@ const SECRETS: &[(&str, &str)] = &[
     ("gemini", "Google Gemini (texte, images, Veo)"),
     ("fal", "fal.ai (Kling, Hailuo, Seedance...)"),
     ("pexels", "Pexels (vidéos libres de droits)"),
+    (voicestudio::SECRET, "VoiceStudio — clé d'accès (seulement sur un autre ordinateur)"),
     (youtube::CLIENT_SECRET, "Google OAuth — client secret"),
     (tiktok::CLIENT_SECRET, "TikTok — client secret"),
     (instagram::APP_SECRET, "Meta — clé secrète de l'app"),
@@ -184,6 +185,21 @@ pub async fn test_provider(state: St<'_>, provider: String) -> AppResult<String>
             let accounts = elevenlabs::refresh_all(&state).await?;
             let ok = accounts.iter().filter(|a| a.status == "ok").count();
             Ok(format!("{ok} compte(s) ElevenLabs opérationnel(s) sur {}", accounts.len()))
+        }
+        "voicestudio" => {
+            let st = voicestudio::status(&state).await;
+            if st.state != "ready" {
+                bail!("{}", voicestudio::unavailable_message(&st));
+            }
+            let mut details: Vec<String> = Vec::new();
+            if let Some(e) = &st.engine {
+                details.push(format!("moteur {e}"));
+            }
+            if let Some(d) = &st.device {
+                details.push(d.clone());
+            }
+            let details = if details.is_empty() { String::new() } else { format!(" ({})", details.join(", ")) };
+            Ok(format!("VoiceStudio {} prêt ✔{details}", st.version.unwrap_or_default()))
         }
         other => bail!("Fournisseur inconnu : {other}"),
     }

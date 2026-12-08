@@ -1,6 +1,7 @@
 //! Couche « fournisseurs » : chaque service d'IA est isolé dans son module.
 //! Pour ajouter un fournisseur : créer un module, puis le brancher dans
-//! `llm.rs` (texte), `visuals.rs` (visuels) ou `elevenlabs.rs` (voix).
+//! `llm.rs` (texte), `visuals.rs` (visuels) ou `pipeline/steps.rs` (voix : ElevenLabs, OpenAI,
+//! VoiceStudio).
 
 pub mod anthropic;
 pub mod elevenlabs;
@@ -10,6 +11,7 @@ pub mod llm;
 pub mod openai;
 pub mod pexels;
 pub mod visuals;
+pub mod voicestudio;
 
 use crate::error::AppResult;
 use crate::util::check_response;

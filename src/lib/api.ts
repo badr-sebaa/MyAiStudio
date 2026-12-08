@@ -18,6 +18,13 @@ import type {
   SocialAccount,
   StudioState,
   VoiceInfo,
+  VoiceSettings,
+  VsArchetypePage,
+  VsArchetypeQuery,
+  VsCatalog,
+  VsDesignChoice,
+  VsStatus,
+  VsVoice,
 } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -79,6 +86,8 @@ export const api = {
   studioGenerate: (id: string) => call<void>("studio_generate", { id }),
   studioRedo: (id: string, what: "voice" | "visuals") => call<void>("studio_redo", { id, what }),
   studioNewMetadata: (id: string) => call<StudioState>("studio_new_metadata", { id }),
+  /** Version dans une autre langue : renvoie l'identifiant de la nouvelle conversation. */
+  studioTranslate: (id: string, language: string) => call<string>("studio_translate", { id, language }),
   studioRecent: () => call<Conversation[]>("studio_recent"),
   setVideoApproved: (id: string, approved: boolean) => call<void>("set_video_approved", { id, approved }),
   approvedVideos: () => call<ApprovedVideo[]>("approved_videos"),
@@ -93,6 +102,19 @@ export const api = {
     call<ElevenAccount>("add_eleven_account", { label, email, apiKey }),
   deleteEleven: (id: string) => call<void>("delete_eleven_account", { id }),
   listVoices: () => call<VoiceInfo[]>("list_voices"),
+
+  // VoiceStudio (voix gratuites sur l'ordinateur)
+  vsStatus: () => call<VsStatus>("voicestudio_status"),
+  vsCatalog: () => call<VsCatalog>("voicestudio_catalog"),
+  vsClone: (name: string, path: string, transcript: string) => call<VsVoice>("voicestudio_clone", { name, path, transcript }),
+  vsDesign: (name: string, choice: VsDesignChoice) => call<VsVoice>("voicestudio_design", { name, choice }),
+  vsArchetypes: (query: VsArchetypeQuery) => call<VsArchetypePage>("voicestudio_archetypes", { query }),
+  vsUseArchetype: (id: string, name: string) => call<VsVoice>("voicestudio_use_archetype", { id, name }),
+  /** Extraits audio bruts (null dans l'aperçu navigateur). */
+  vsArchetypePreview: (id: string) => call<ArrayBuffer | null>("voicestudio_archetype_preview", { id }),
+  vsTry: (voice: VoiceSettings) => call<ArrayBuffer | null>("voicestudio_try", { voice }),
+  vsRename: (id: string, name: string) => call<void>("voicestudio_rename", { id, name }),
+  vsDelete: (id: string) => call<void>("voicestudio_delete", { id }),
 
   // Réseaux sociaux
   listSocial: () => call<SocialAccount[]>("list_social_accounts"),

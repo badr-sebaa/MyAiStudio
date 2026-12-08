@@ -1,14 +1,14 @@
 // Dashboard : les vidéos approuvées après l'aperçu, prêtes à publier sur YouTube, TikTok et Instagram.
 
 import clsx from "clsx";
-import { Copy, Film, FolderOpen, MessageSquareText, MoreHorizontal, Play, Send, SquareArrowOutUpRight, Trash2, Undo2 } from "lucide-react";
+import { Copy, Film, FolderOpen, Languages, MessageSquareText, MoreHorizontal, Play, Send, SquareArrowOutUpRight, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { PlatformIcon } from "../components/common";
 import PublishDialog from "../components/PublishDialog";
-import { Button, confirmAction, IconButton, MenuItem, Modal, Notice, Popover, toast } from "../components/ui";
+import { Button, confirmAction, Field, IconButton, MenuItem, Modal, Notice, Popover, Select, toast } from "../components/ui";
 import { api, errorText, fileUrl, isTauri } from "../lib/api";
-import { duration, FORMAT_SHORT, nowTs, PLATFORM_LABEL, relative, shortWhen } from "../lib/format";
+import { duration, FORMAT_SHORT, LANGUAGES, nowTs, PLATFORM_LABEL, relative, shortWhen } from "../lib/format";
 import { useReloadOn } from "../lib/hooks";
 import type { ApprovedVideo, Platform, Post, PostStatus } from "../lib/types";
 import { openInStudio } from "./Studio";
@@ -82,7 +82,19 @@ function PlatformChips({ posts, onOpen }: { posts: Post[]; onOpen: (p: Platform)
   );
 }
 
-function VideoCard({ video, onPlay, onPublish, onChanged }: { video: ApprovedVideo; onPlay: () => void; onPublish: () => void; onChanged: () => void }) {
+function VideoCard({
+  video,
+  onPlay,
+  onPublish,
+  onTranslate,
+  onChanged,
+}: {
+  video: ApprovedVideo;
+  onPlay: () => void;
+  onPublish: () => void;
+  onTranslate: () => void;
+  onChanged: () => void;
+}) {
   const navigate = useNavigate();
   const thumb = fileUrl(video.thumbnailPath, video.updatedAt);
   const meta = video.metadata;
@@ -170,6 +182,16 @@ function VideoCard({ video, onPlay, onPublish, onChanged }: { video: ApprovedVid
                 >
                   Ouvrir dans le Studio
                 </MenuItem>
+                <MenuItem
+                  icon={<Languages />}
+                  hint="Texte traduit par l'IA, mêmes images."
+                  onClick={() => {
+                    close();
+                    onTranslate();
+                  }}
+                >
+                  Version dans une autre langue
+                </MenuItem>
                 {isTauri && video.outputPath && (
                   <>
                     <MenuItem icon={<SquareArrowOutUpRight />} onClick={() => (close(), void run(() => api.openPath(video.outputPath!)))}>
@@ -211,12 +233,64 @@ function VideoCard({ video, onPlay, onPublish, onChanged }: { video: ApprovedVid
   );
 }
 
+/** Version de la vidéo dans une autre langue : l'IA traduit le texte, les images restent, la voix et les sous-titres sont refaits. */
+function TranslateDialog({ video, onClose }: { video: ApprovedVideo; onClose: () => void }) {
+  const navigate = useNavigate();
+  const choices = LANGUAGES.filter((l) => l !== video.config.language);
+  const [language, setLanguage] = useState(choices.includes("anglais") ? "anglais" : choices[0]);
+  const [busy, setBusy] = useState(false);
+  const title = video.metadata?.title || video.title;
+  const start = async () => {
+    setBusy(true);
+    try {
+      const id = await api.studioTranslate(video.id, language);
+      toast(`Version en ${language} lancée : elle se fabrique dans le Studio.`, "success");
+      openInStudio(id);
+      navigate("/");
+    } catch (e) {
+      toast(errorText(e), "danger");
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={() => !busy && onClose()}
+      title="Version dans une autre langue"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Annuler
+          </Button>
+          <Button variant="primary" loading={busy} onClick={start} icon={<Languages className="size-4" />}>
+            Créer la version
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        <p className="text-[14px] leading-relaxed text-ink-2">
+          L'IA traduit « {title} » : voix off, textes à l'écran, titre, description et hashtags. Les images restent les mêmes ; la voix et les sous-titres sont refaits
+          dans la nouvelle langue.
+        </p>
+        <Field label="Langue">
+          <Select value={language} onChange={(e) => setLanguage(e.target.value)} options={choices.map((l) => ({ value: l, label: l.charAt(0).toUpperCase() + l.slice(1) }))} />
+        </Field>
+        <p className="text-[13px] leading-relaxed text-ink-3">
+          Elle se fabrique dans une nouvelle conversation du Studio, avec la voix choisie dans Paramètres. Regarde-la puis approuve-la pour la retrouver ici.
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
 export default function Dashboard() {
   const navigate = useNavigate();
   const [videos, setVideos] = useState<ApprovedVideo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState<ApprovedVideo | null>(null);
   const [publishing, setPublishing] = useState<ApprovedVideo | null>(null);
+  const [translating, setTranslating] = useState<ApprovedVideo | null>(null);
 
   const load = useCallback(
     () =>
@@ -279,7 +353,14 @@ export default function Dashboard() {
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {videos?.map((v) => (
-            <VideoCard key={v.id} video={v} onPlay={() => setPlaying(v)} onPublish={() => setPublishing(v)} onChanged={() => void load()} />
+            <VideoCard
+              key={v.id}
+              video={v}
+              onPlay={() => setPlaying(v)}
+              onPublish={() => setPublishing(v)}
+              onTranslate={() => setTranslating(v)}
+              onChanged={() => void load()}
+            />
           ))}
         </div>
       )}
@@ -298,6 +379,7 @@ export default function Dashboard() {
         )}
       </Modal>
       {publishing && <PublishDialog project={publishing} open onClose={() => setPublishing(null)} onDone={() => void load()} />}
+      {translating && <TranslateDialog video={translating} onClose={() => setTranslating(null)} />}
     </>
   );
 }
