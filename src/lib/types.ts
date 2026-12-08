@@ -414,6 +414,8 @@ export interface VsDesignChoice {
   pitch: string;
   whisper: boolean;
   accent: string;
+  /** Graine de l'essai écouté : la voix enregistrée sonne comme cet essai. */
+  seed?: number | null;
 }
 
 export interface VsArchetypeQuery {
@@ -422,4 +424,127 @@ export interface VsArchetypeQuery {
   age: string;
   featured: boolean;
   offset: number;
+}
+
+// ───────────────────────────── Onglet VoiceStudio ─────────────────────────────
+
+export interface VsSpeakRequest {
+  text: string;
+  /** default (voix par défaut du moteur) | profile (voix enregistrée) | preset (voix intégrée au moteur) */
+  voiceKind: "default" | "profile" | "preset";
+  voiceId: string;
+  /** Vide : moteur actif de VoiceStudio. */
+  engine: string;
+  /** Code ISO ; vide : détection automatique. */
+  language: string;
+  speed: number;
+  seed?: number | null;
+  /** Description d'une voix à créer (essais de « Concevoir »). */
+  instruct: string;
+}
+
+/** Un enregistrement de l'historique de VoiceStudio. */
+export interface VsTake {
+  id: string;
+  text: string;
+  mode: string;
+  language: string | null;
+  profileId: string | null;
+  instruct: string | null;
+  /** Fichier dans VoiceStudio. */
+  audioPath: string;
+  duration: number | null;
+  seed: number | null;
+  starred: boolean;
+  createdAt: number | null;
+}
+
+export interface VsTranscriptLine {
+  start: number;
+  end: number;
+  text: string;
+  speaker: string | null;
+}
+
+export interface VsFileTranscript {
+  text: string;
+  lines: VsTranscriptLine[];
+  language: string | null;
+  duration: number | null;
+  engine: string | null;
+  warning: string | null;
+}
+
+/** Fichier produit par un outil (changeur de voix, effet sonore, nettoyage). */
+export interface VsOutput {
+  id: string | null;
+  audioPath: string;
+  videoPath: string | null;
+  text: string | null;
+  duration: number | null;
+  note: string | null;
+}
+
+export interface VsSfxStatus {
+  available: boolean;
+  installed: boolean;
+  supported: boolean;
+  reason: string | null;
+  reasonCode: string | null;
+  minSeconds: number;
+  maxSeconds: number;
+  defaultSeconds: number;
+  downloadBytes: number | null;
+}
+
+export interface VsBookImport {
+  text: string;
+  chapters: number;
+}
+
+export interface VsBookPlan {
+  chapters: { title: string; chars: number }[];
+  chars: number;
+}
+
+export interface VsBookRequest {
+  title: string;
+  author: string;
+  text: string;
+  /** Voix enregistrée ; vide : voix par défaut. */
+  voiceId: string;
+  language: string;
+  format: "m4b" | "mp3";
+  master: boolean;
+}
+
+export interface VsDubRequest {
+  path: string;
+  /** Langue du doublage (code ISO). */
+  target: string;
+  /** Langue parlée dans la vidéo ; vide : détection automatique. */
+  source: string;
+  /** Vide : la voix d'origine de chaque personne. */
+  voiceId: string;
+  translator: "ai" | "voicestudio";
+  keepBackground: boolean;
+  /** 0 : détection automatique. */
+  speakers: number;
+}
+
+/** Travail long (livre audio, doublage) suivi en direct. */
+export interface VsJob {
+  id: string;
+  kind: "book" | "dub";
+  title: string;
+  status: "running" | "done" | "error" | "cancelled";
+  stage: string;
+  progress: number | null;
+  detail: string | null;
+  /** Fichier produit, sur l'ordinateur. */
+  output: string | null;
+  error: string | null;
+  notes: string[];
+  startedAt: number;
+  finishedAt: number | null;
 }

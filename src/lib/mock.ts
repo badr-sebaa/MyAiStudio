@@ -15,7 +15,14 @@ import type {
   Step,
   StudioState,
   VsArchetype,
+  VsBookRequest,
   VsCatalog,
+  VsDubRequest,
+  VsJob,
+  VsSfxStatus,
+  VsSpeakRequest,
+  VsTake,
+  VsTranscriptLine,
   VsVoice,
 } from "./types";
 
@@ -365,6 +372,162 @@ const vsArchetypes: VsArchetype[] = [
   { id: "wise-grandpa", name: "Wise Grandpa", icon: "book-open", useCase: "narration", gender: "male", age: "elderly", whisper: false, language: "English", featured: false },
 ];
 
+// ───────────────────────────── Onglet VoiceStudio ─────────────────────────────
+
+const nowS = () => Math.floor(Date.now() / 1000);
+
+/** Son de démonstration (note douce, WAV) : le lecteur fonctionne aussi dans l'aperçu navigateur. */
+function demoWav(seconds = 3): ArrayBuffer {
+  const rate = 16000;
+  const n = Math.floor(rate * seconds);
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const tag = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  tag(0, "RIFF");
+  v.setUint32(4, 36 + n * 2, true);
+  tag(8, "WAVE");
+  tag(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  tag(36, "data");
+  v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const t = i / rate;
+    const fade = Math.min(1, t * 8, (seconds - t) * 4);
+    v.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 220 * t) * 2200 * fade * (0.6 + 0.4 * Math.sin(2 * Math.PI * 3 * t))), true);
+  }
+  return buf;
+}
+
+const vsTakes: VsTake[] = [
+  {
+    id: "t4",
+    text: "Bonjour et bienvenue ! Aujourd'hui, je vous montre trois astuces toutes simples pour gagner du temps chaque matin.",
+    mode: "clone",
+    language: "fr",
+    profileId: "a3f9c2e1b7d04f6e8a2c",
+    instruct: null,
+    audioPath: "t4.wav",
+    duration: 7.8,
+    seed: 42,
+    starred: true,
+    createdAt: nowS() - 640,
+  },
+  {
+    id: "t3",
+    text: "Il était une fois, dans un village au bord de la mer, une petite fille qui collectionnait les coquillages.",
+    mode: "clone",
+    language: "fr",
+    profileId: "c81d4e7f2a9b40c3b5e6",
+    instruct: null,
+    audioPath: "t3.wav",
+    duration: 6.9,
+    seed: 42,
+    starred: false,
+    createdAt: nowS() - 3 * 3600,
+  },
+  { id: "t2", text: "rain on a window", mode: "sfx", language: null, profileId: null, instruct: null, audioPath: "t2.wav", duration: 10, seed: 7, starred: false, createdAt: nowS() - 86400 },
+  {
+    id: "t1",
+    text: "Welcome back to the channel! Today we're testing the new camera, and the results are honestly surprising.",
+    mode: "clone",
+    language: "en",
+    profileId: null,
+    instruct: null,
+    audioPath: "t1.wav",
+    duration: 6.2,
+    seed: 42,
+    starred: false,
+    createdAt: nowS() - 2 * 86400,
+  },
+];
+
+/** Travaux de démonstration : l'avancement suit l'horloge. */
+interface DemoJob {
+  job: VsJob;
+  ms: number;
+  stages: string[];
+  output: string;
+}
+
+const DEMO_FOLDER = "/home/demo/Vidéos/MyIAStudio/VoiceStudio";
+const LANG_FR: Record<string, string> = { fr: "français", en: "anglais", es: "espagnol", de: "allemand", it: "italien", pt: "portugais", ar: "arabe", nl: "néerlandais" };
+
+function demoJob(kind: VsJob["kind"], title: string, ms: number, stages: string[], output: string, agoS = 0): DemoJob {
+  return {
+    job: {
+      id: `job-${kind}-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
+      kind,
+      title,
+      status: "running",
+      stage: stages[0],
+      progress: 0,
+      detail: null,
+      output: null,
+      error: null,
+      notes: [],
+      startedAt: nowS() - agoS,
+      finishedAt: null,
+    },
+    ms,
+    stages,
+    output,
+  };
+}
+
+function jobView(d: DemoJob): VsJob {
+  const j = d.job;
+  if (j.status !== "running") return j;
+  const p = ((Date.now() / 1000 - j.startedAt) * 1000) / d.ms;
+  if (p >= 1) return Object.assign(j, { status: "done", progress: 1, stage: "Terminé", detail: null, output: d.output, finishedAt: nowS() });
+  const left = Math.ceil((d.ms * (1 - p)) / 60000);
+  return Object.assign(j, {
+    progress: p,
+    stage: d.stages[Math.min(d.stages.length - 1, Math.floor(p * d.stages.length))],
+    detail: `environ ${left} min restante${left > 1 ? "s" : ""}`,
+  });
+}
+
+const bookStages = (n: number, master: boolean) => [...Array.from({ length: n }, (_, i) => `Chapitre ${i + 1} sur ${n}`), "Assemblage du livre", master ? "Mise aux normes du son" : "Finitions"];
+
+const vsJobs: DemoJob[] = [
+  demoJob("book", "Le Petit Voyageur", 8 * 60_000, bookStages(8, true), `${DEMO_FOLDER}/Livres audio/Le Petit Voyageur.m4b`, 150),
+  (() => {
+    const d = demoJob("dub", "interview.mp4 → anglais", 1000, [], `${DEMO_FOLDER}/Doublages/interview (EN).mp4`, 1300);
+    Object.assign(d.job, { status: "done", progress: 1, stage: "Terminé", output: d.output, finishedAt: nowS() - 1080 });
+    d.job.notes = ["2 répliques sont dites avec la voix par défaut : la voix d'origine était trop courte pour être imitée."];
+    return d;
+  })(),
+];
+
+const DEMO_BOOK = `# Chapitre 1 — Le départ
+Le matin où tout a commencé, la ville dormait encore. Léa referma doucement la porte derrière elle, son sac sur l'épaule.
+
+# Chapitre 2 — La rencontre
+Sur le quai de la gare, un vieil homme lui tendit une carte jaunie. « Tu en auras besoin », dit-il simplement.
+
+# Chapitre 3 — La traversée
+Le train longeait la mer. Par la fenêtre, Léa regardait les vagues effacer les traces du rivage.
+`;
+
+const DEMO_LINES: VsTranscriptLine[] = [
+  { start: 0.4, end: 3.1, text: "Bonjour à tous et bienvenue dans ce nouvel épisode.", speaker: "SPEAKER_00" },
+  { start: 3.4, end: 6.8, text: "Aujourd'hui, on reçoit une invitée passionnante.", speaker: "SPEAKER_00" },
+  { start: 7.2, end: 9.9, text: "Merci de m'avoir invitée, je suis ravie d'être là.", speaker: "SPEAKER_01" },
+  { start: 10.3, end: 14.6, text: "Alors, racontez-nous comment tout a commencé.", speaker: "SPEAKER_00" },
+  { start: 15.0, end: 21.2, text: "Tout a commencé dans un petit garage, avec deux amis et beaucoup d'idées.", speaker: "SPEAKER_01" },
+];
+
+// « ?sfx=missing » dans l'adresse montre les effets sonores pas encore installés.
+const sfxMissing = typeof location !== "undefined" && new URLSearchParams(location.search).get("sfx") === "missing";
+// « ?keys=none » dans l'adresse montre l'application sans aucune clé API enregistrée.
+const noKeys = typeof location !== "undefined" && new URLSearchParams(location.search).get("keys") === "none";
+
 export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
   switch (cmd) {
     case "app_info":
@@ -478,6 +641,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     case "list_prompts":
       return delay(prompts);
     case "list_secrets":
+      if (noKeys) return delay([{ name: "anthropic", label: "Anthropic (Claude)", set: false, masked: null }]);
       return delay([
         { name: "anthropic", label: "Anthropic (Claude)", set: true, masked: "sk-a…9f3c" },
         { name: "openai", label: "OpenAI", set: false, masked: null },
@@ -573,8 +737,124 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     }
     case "voicestudio_try":
     case "voicestudio_archetype_preview":
-      // Pas d'audio dans l'aperçu navigateur : le lecteur affiche un message.
-      return delay(null, 400);
+    case "voicestudio_voice_audio":
+    case "voicestudio_media":
+      // Note de démonstration : le vrai son vient de VoiceStudio, dans l'application.
+      return delay(demoWav(cmd === "voicestudio_media" ? 6 : 3), 400);
+
+    // Onglet VoiceStudio
+    case "voicestudio_speak": {
+      const r = args.request as VsSpeakRequest;
+      const id = `t${Date.now()}`;
+      const take: VsTake = {
+        id,
+        text: r.text.trim(),
+        mode: r.instruct ? "design" : "clone",
+        language: r.language || null,
+        profileId: r.voiceKind === "profile" ? r.voiceId : null,
+        instruct: r.instruct || null,
+        audioPath: `${id}.wav`,
+        duration: Math.max(1.5, Math.round((r.text.length / 14) * 10) / 10),
+        seed: r.seed ?? 42,
+        starred: false,
+        createdAt: nowS(),
+      };
+      vsTakes.unshift(take);
+      return delay(take, 1100);
+    }
+    case "voicestudio_history":
+      return delay(vsTakes, 250);
+    case "voicestudio_history_delete": {
+      const i = vsTakes.findIndex((t) => t.id === args.id);
+      if (i >= 0) vsTakes.splice(i, 1);
+      return delay(null);
+    }
+    case "voicestudio_history_star": {
+      const t = vsTakes.find((x) => x.id === args.id);
+      if (t) t.starred = Boolean(args.starred);
+      return delay(null);
+    }
+    case "voicestudio_history_clear":
+      vsTakes.splice(0);
+      return delay(null);
+    case "voicestudio_transcribe_file": {
+      const o = (args.options ?? {}) as { language?: string; speakers?: boolean };
+      const lines = DEMO_LINES.map((l) => ({ ...l, speaker: o.speakers ? l.speaker : null }));
+      return delay({ text: lines.map((l) => l.text).join(" "), lines, language: o.language || "fr", duration: 21.6, engine: "whisper", warning: null }, 1500);
+    }
+    case "voicestudio_convert": {
+      const id = `c${Date.now()}`;
+      const video = /\.(mp4|mov|m4v|mkv)$/i.test(String(args.path ?? ""));
+      return delay({ id, audioPath: `${id}.wav`, videoPath: video ? `${id}.mp4` : null, text: DEMO_LINES[0].text, duration: 12.4, note: null }, 1500);
+    }
+    case "voicestudio_sfx_status": {
+      const st: VsSfxStatus = sfxMissing
+        ? { available: false, installed: false, supported: true, reason: "not installed", reasonCode: "not_installed", minSeconds: 1, maxSeconds: 30, defaultSeconds: 10, downloadBytes: 4_600_000_000 }
+        : { available: true, installed: true, supported: true, reason: null, reasonCode: null, minSeconds: 1, maxSeconds: 30, defaultSeconds: 10, downloadBytes: 4_600_000_000 };
+      return delay(st, 200);
+    }
+    case "voicestudio_sfx": {
+      const id = `s${Date.now()}`;
+      return delay({ id, audioPath: `${id}.wav`, videoPath: null, text: String(args.prompt ?? ""), duration: Number(args.duration ?? 10), note: null }, 1400);
+    }
+    case "voicestudio_clean":
+      return delay({ id: null, audioPath: `clean-${Date.now()}.wav`, videoPath: null, text: null, duration: 18.2, note: null }, 1300);
+    case "voicestudio_book_import":
+      return delay({ text: DEMO_BOOK, chapters: 3 }, 700);
+    case "voicestudio_book_plan": {
+      const chapters: { title: string; chars: number }[] = [];
+      for (const line of String(args.text ?? "").split("\n")) {
+        const h = line.match(/^#{1,3}\s+(.*)$/);
+        if (h) chapters.push({ title: h[1].trim(), chars: 0 });
+        else if (line.trim()) {
+          if (!chapters.length) chapters.push({ title: "", chars: 0 });
+          chapters[chapters.length - 1].chars += line.length + 1;
+        }
+      }
+      const kept = chapters.filter((c) => c.chars > 0);
+      return delay({ chapters: kept, chars: kept.reduce((n, c) => n + c.chars, 0) }, 200);
+    }
+    case "voicestudio_book_start": {
+      const r = args.request as VsBookRequest;
+      if (!r.text.trim()) return Promise.reject("Ajoute le texte du livre (ou importe un fichier).");
+      const title = r.title.trim() || "Livre audio";
+      const n = Math.max(1, (r.text.match(/^#{1,3}\s+/gm) ?? []).length);
+      const d = demoJob("book", title, 40_000, bookStages(n, r.master), `${DEMO_FOLDER}/Livres audio/${title}.${r.format}`);
+      vsJobs.unshift(d);
+      return delay(jobView(d), 400);
+    }
+    case "voicestudio_dub_start": {
+      const r = args.request as VsDubRequest;
+      const file = r.path.split(/[\\/]/).pop() || "vidéo.mp4";
+      const stages = [
+        "Envoi de la vidéo à VoiceStudio",
+        "Séparation de la voix et du fond",
+        "Transcription",
+        r.translator === "voicestudio" ? "Traduction par VoiceStudio" : "Traduction par l'IA",
+        "Lecture des répliques",
+        "Assemblage",
+      ];
+      const d = demoJob("dub", `${file} → ${LANG_FR[r.target] ?? r.target}`, 50_000, stages, `${DEMO_FOLDER}/Doublages/${file.replace(/\.[^.]+$/, "")} (${r.target.toUpperCase()}).mp4`);
+      vsJobs.unshift(d);
+      return delay(jobView(d), 400);
+    }
+    case "voicestudio_jobs":
+      return delay(vsJobs.map(jobView), 150);
+    case "voicestudio_job_cancel": {
+      const d = vsJobs.find((x) => x.job.id === args.id);
+      if (d && d.job.status === "running") Object.assign(d.job, { status: "cancelled", stage: "Arrêté", finishedAt: nowS() });
+      return delay(Boolean(d));
+    }
+    case "voicestudio_job_dismiss": {
+      const i = vsJobs.findIndex((x) => x.job.id === args.id && x.job.status !== "running");
+      if (i >= 0) vsJobs.splice(i, 1);
+      return delay(null);
+    }
+    case "voicestudio_folder":
+      return delay(DEMO_FOLDER);
+    case "voicestudio_export":
+    case "voicestudio_save_text":
+      return delay(null, 300);
 
     // Réseaux sociaux
     case "list_social_accounts":

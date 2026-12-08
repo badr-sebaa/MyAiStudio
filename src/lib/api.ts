@@ -21,9 +21,19 @@ import type {
   VoiceSettings,
   VsArchetypePage,
   VsArchetypeQuery,
+  VsBookImport,
+  VsBookPlan,
+  VsBookRequest,
   VsCatalog,
   VsDesignChoice,
+  VsDubRequest,
+  VsFileTranscript,
+  VsJob,
+  VsOutput,
+  VsSfxStatus,
+  VsSpeakRequest,
   VsStatus,
+  VsTake,
   VsVoice,
 } from "./types";
 
@@ -116,6 +126,33 @@ export const api = {
   vsRename: (id: string, name: string) => call<void>("voicestudio_rename", { id, name }),
   vsDelete: (id: string) => call<void>("voicestudio_delete", { id }),
 
+  // Onglet VoiceStudio (usage seul, hors vidéo)
+  vsSpeak: (request: VsSpeakRequest) => call<VsTake>("voicestudio_speak", { request }),
+  vsHistory: () => call<VsTake[]>("voicestudio_history"),
+  vsHistoryDelete: (id: string) => call<void>("voicestudio_history_delete", { id }),
+  vsHistoryStar: (id: string, starred: boolean) => call<void>("voicestudio_history_star", { id, starred }),
+  vsHistoryClear: () => call<void>("voicestudio_history_clear"),
+  /** Fichier produit par VoiceStudio, en octets (null dans l'aperçu navigateur). */
+  vsMedia: (path: string) => call<ArrayBuffer | null>("voicestudio_media", { path }),
+  vsExport: (path: string, dest: string) => call<void>("voicestudio_export", { path, dest }),
+  vsVoiceAudio: (id: string) => call<ArrayBuffer | null>("voicestudio_voice_audio", { id }),
+  vsTranscribeFile: (path: string, options: { language: string; speakers: boolean }) =>
+    call<VsFileTranscript>("voicestudio_transcribe_file", { path, options }),
+  vsConvert: (path: string, profileId: string, keepDelivery: boolean) => call<VsOutput>("voicestudio_convert", { path, profileId, keepDelivery }),
+  vsSfxStatus: () => call<VsSfxStatus>("voicestudio_sfx_status"),
+  vsSfx: (prompt: string, duration: number, seed: number | null) => call<VsOutput>("voicestudio_sfx", { prompt, duration, seed }),
+  vsClean: (path: string) => call<VsOutput>("voicestudio_clean", { path }),
+  vsBookImport: (path: string) => call<VsBookImport>("voicestudio_book_import", { path }),
+  vsBookPlan: (text: string) => call<VsBookPlan>("voicestudio_book_plan", { text }),
+  vsBookStart: (request: VsBookRequest) => call<VsJob>("voicestudio_book_start", { request }),
+  vsDubStart: (request: VsDubRequest) => call<VsJob>("voicestudio_dub_start", { request }),
+  vsJobs: () => call<VsJob[]>("voicestudio_jobs"),
+  vsJobCancel: (id: string) => call<boolean>("voicestudio_job_cancel", { id }),
+  vsJobDismiss: (id: string) => call<void>("voicestudio_job_dismiss", { id }),
+  /** Dossier des fichiers produits par l'onglet (créé au besoin). */
+  vsFolder: () => call<string>("voicestudio_folder"),
+  vsSaveText: (dest: string, text: string) => call<void>("voicestudio_save_text", { dest, text }),
+
   // Réseaux sociaux
   listSocial: () => call<SocialAccount[]>("list_social_accounts"),
   connectSocial: (platform: string) => call<SocialAccount[]>("connect_social", { platform }),
@@ -137,6 +174,13 @@ export async function pickFiles(opts: { multiple?: boolean; filters?: { name: st
   const r = await open({ multiple: opts.multiple ?? false, filters: opts.filters, directory: false });
   if (!r) return [];
   return Array.isArray(r) ? r : [r];
+}
+
+/** Choix de l'endroit où enregistrer un fichier (dialogue système). */
+export async function pickSavePath(opts: { defaultPath?: string; filters?: { name: string; extensions: string[] }[] }): Promise<string | null> {
+  if (!isTauri) return null;
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  return (await save({ defaultPath: opts.defaultPath, filters: opts.filters })) ?? null;
 }
 
 export async function pickFolder(): Promise<string | null> {

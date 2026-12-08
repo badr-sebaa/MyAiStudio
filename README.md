@@ -35,6 +35,7 @@ Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** cl
 | **Studio** | Le chat avec l'IA à gauche, l'aperçu de la vidéo à droite. Le bouton image, à gauche du champ de saisie, ajoute des vidéos, photos, sons ou textes d'exemple ; tu peux aussi les glisser dans la fenêtre. La roue dentée, en bas, ouvre les paramètres. |
 | **Dashboard** | Les vidéos approuvées après l'aperçu, avec leur description, leurs hashtags et leur état sur chaque réseau. Le bouton **Publier** les envoie ou les programme. |
 | **YouTube, TikTok, Instagram** | Une page par réseau, en trois étapes : les clés API de ton application développeur (avec le guide pour les obtenir), ton compte, puis les publications à venir et passées. |
+| **VoiceStudio** | Tout VoiceStudio, utilisable seul, sans projet vidéo : faire lire un texte, cloner ou concevoir une voix, fabriquer un livre audio, doubler une vidéo, transcrire, changer de voix, créer des effets sonores, nettoyer un enregistrement et comparer deux voix. Voir [L'onglet VoiceStudio](#longlet-voicestudio). |
 | **Paramètres** | Pour chaque étape (voix, vidéo, sous-titres, script et idée de vidéo) : le choix de l'IA et du modèle. Une clé API n'est demandée que si l'IA choisie en a besoin. Le reste est rangé dans **Plus de réglages**. |
 
 ### L'IA du chat
@@ -56,6 +57,31 @@ Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** cl
 ### Montage
 - FFmpeg assemble les scènes : effet Ken Burns sur les images, voix, musique de fond optionnelle et sous-titres gravés (mot prononcé surligné).
 - Formats : 9:16 (Shorts, TikTok, Reels), 16:9 ou 1:1.
+
+### L'onglet VoiceStudio
+Il reprend l'organisation de l'application VoiceStudio et s'utilise seul, sans projet vidéo. VoiceStudio doit être installé et lancé : voir [Voix](#2-voix).
+
+| Rubrique | Ce qu'elle fait |
+|---|---|
+| **Parler** | Un texte lu avec une de tes voix ou une voix du moteur. L'historique garde toutes les lectures : réécouter, mettre en favori, reprendre le texte, enregistrer le fichier. |
+| **Livre audio** | Un long texte, ou un livre importé (EPUB, PDF, TXT), lu chapitre par chapitre. Le livre est fabriqué en M4B (avec chapitres) ou en MP3. |
+| **Doublage** | Une vidéo redite dans une autre langue, avec la voix de chaque personne. La musique et les bruits sont gardés. |
+| **Mes voix** | Écouter, renommer ou supprimer tes voix, les essayer dans Parler, ou choisir celle de tes vidéos. |
+| **Cloner une voix** | Une voix imitée d'après 10 à 30 secondes d'enregistrement. Uniquement ta voix, ou celle d'une personne qui a donné son accord. |
+| **Concevoir une voix** | Une voix fabriquée d'après une description : trois versions à écouter, tu gardes celle qui te plaît. |
+| **Galerie de voix** | Des centaines de voix prêtes à l'emploi, à écouter puis à ajouter à tes voix. |
+| **Transcrire** | Le texte minuté d'une vidéo ou d'un enregistrement, avec les personnes qui parlent si tu veux. Copie, ou enregistrement en .txt, .srt ou .vtt. |
+| **Changeur de voix** | Les mêmes paroles redites avec une autre voix. Une vidéo revient avec la nouvelle voix. |
+| **Effets sonores** | Un bruitage ou une ambiance fabriqués d'après une description. |
+| **Nettoyer un son** | Garde la voix, retire la musique et le bruit de fond. Idéal avant un clonage. |
+| **Comparer** | Le même texte dit par deux voix ou deux moteurs, pour garder le meilleur. |
+
+- Un lecteur en bas de l'onglet lit chaque résultat. Le bouton de téléchargement l'enregistre où tu veux.
+- Les livres audio et les doublages se fabriquent en arrière-plan. Tu peux changer de page ou d'onglet : leur avancement reste affiché dans la barre de gauche, et une notification arrive à la fin.
+- Ils sont rangés dans le dossier des vidéos, sous `VoiceStudio/Livres audio` et `VoiceStudio/Doublages`. Le bouton **Dossier des fichiers** l'ouvre.
+- **Effets sonores** : il faut une carte graphique NVIDIA et le modèle d'effets sonores installé dans VoiceStudio.
+- **Garder la façon de parler** (changeur de voix, toujours actif pour une vidéo) : il faut le moteur CosyVoice installé dans VoiceStudio.
+- **Traduction des doublages** : « IA de MyIAStudio » utilise l'IA choisie pour le script, donc sa clé API. « VoiceStudio » traduit sur ton ordinateur.
 
 ---
 
@@ -298,7 +324,8 @@ Sans ces deux étapes, l'application propose de télécharger FFmpeg au premier 
 
 ```text
 src/                     Interface React
-  pages/                 Studio (chat + aperçu), Dashboard, pages YouTube / TikTok / Instagram, Paramètres
+  pages/                 Studio (chat + aperçu), Dashboard, pages YouTube / TikTok / Instagram, Paramètres,
+                         onglet VoiceStudio (voicestudio/)
   components/            Composants (UI, fenêtre de publication...)
   lib/                   Appels au moteur (api.ts), types, formats, données de démo (mock.ts)
 src-tauri/src/
@@ -352,6 +379,9 @@ Sur un dépôt privé, les minutes GitHub Actions sont limitées par mois, et le
 | ElevenLabs : « unusual activity » | Offre gratuite bloquée par ElevenLabs : utilise un compte payant. |
 | VoiceStudio : « n'est pas lancé » | Ouvre l'application VoiceStudio et attends la fin de son démarrage. S'il tourne sur un autre ordinateur, indique son adresse dans Paramètres → Voix → Plus de réglages. |
 | VoiceStudio : sous-titres impossibles | Installe un modèle de transcription dans la bibliothèque de modèles de VoiceStudio, ou choisis « Synchronisés sur la voix ». |
+| VoiceStudio : effets sonores indisponibles | Ils demandent une carte graphique NVIDIA. Installe le modèle d'effets sonores dans VoiceStudio, puis clique sur **Revérifier**. |
+| VoiceStudio : « Garder la façon de parler » refusé | Installe le moteur CosyVoice dans VoiceStudio. Sans lui, décoche l'option (impossible pour une vidéo). |
+| VoiceStudio : doublage arrêté à la traduction | Avec « IA de MyIAStudio », vérifie la clé API de l'IA du script dans Paramètres, ou choisis la traduction « VoiceStudio ». |
 | Publication TikTok / Instagram en retard | L'application était fermée : elle publie au démarrage suivant. Active le lancement au démarrage. |
 
 **Journaux** (à joindre si tu signales un bug) :
