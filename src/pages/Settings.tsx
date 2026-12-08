@@ -22,6 +22,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Badge, Button, confirmAction, Field, IconButton, Input, Select, Slider, Textarea, Toggle, toast } from "../components/ui";
+import { useVsCatalog, VS_DEFAULT_LABEL, VsFields, VsMore, VsStatusLine, VsTools } from "../components/VoiceStudio";
 import { api, errorText, getAutostart, isTauri, pickFiles, pickFolder, setAutostart } from "../lib/api";
 import { DEFAULT_TEXT_MODELS, DEFAULT_VISUAL_MODELS, FORMAT_SHORT, LANGUAGES, number, TEXT_PROVIDERS, VISUAL_PROVIDERS } from "../lib/format";
 import type { AppInfo, AppSettings, ElevenAccount, ModelInfo, PromptTemplate, SecretInfo, VoiceInfo } from "../lib/types";
@@ -80,6 +81,7 @@ const SUBTITLE_SOURCES = [
   { id: "alignment", label: "Synchronisés sur la voix (gratuit)", model: null },
   { id: "whisper", label: "OpenAI Whisper", model: "whisper-1" },
   { id: "scribe", label: "ElevenLabs Scribe", model: "scribe_v1" },
+  { id: "voicestudio", label: "VoiceStudio (gratuit, sur ton ordinateur)", model: "Transcription locale" },
   { id: "none", label: "Pas de sous-titres", model: null },
 ];
 
@@ -501,6 +503,7 @@ export default function Settings() {
   const [ffBusy, setFfBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef<AppSettings | null>(null);
+  const vsCat = useVsCatalog(s?.voice.provider === "voicestudio");
 
   const loadKeys = useCallback(() => {
     api.listSecrets().then(setSecrets).catch(() => {});
@@ -588,42 +591,88 @@ export default function Settings() {
                     ...s,
                     voice:
                       e.target.value === "openai"
-                        ? { ...v, provider: "openai", modelId: "gpt-4o-mini-tts", voiceId: "coral", voiceName: "coral" }
-                        : { ...v, provider: "elevenlabs", modelId: "eleven_multilingual_v2", voiceId: "JBFqnCBsd6RMkjVDRZzb", voiceName: "George" },
+                        ? { ...v, provider: "openai", modelId: "gpt-4o-mini-tts", voiceId: "coral", voiceName: "coral", speed: 1.05 }
+                        : e.target.value === "voicestudio"
+                          ? { ...v, provider: "voicestudio", modelId: "", voiceId: "default", voiceName: VS_DEFAULT_LABEL, speed: 1 }
+                          : { ...v, provider: "elevenlabs", modelId: "eleven_multilingual_v2", voiceId: "JBFqnCBsd6RMkjVDRZzb", voiceName: "George", speed: 1.05 },
                   })
                 }
                 options={[
                   { value: "elevenlabs", label: "ElevenLabs" },
                   { value: "openai", label: "OpenAI" },
+                  { value: "voicestudio", label: "VoiceStudio (gratuit)" },
                 ]}
               />
             </Field>
-            <Field label="Modèle">
-              <ModelSelect
-                key={v.provider}
-                provider={v.provider}
-                kind="voice"
-                value={v.modelId}
-                onChange={(modelId) => {
-                  // Les modèles tts-1 n'ont que les 9 voix d'origine.
-                  const keep = v.provider !== "openai" || !modelId.startsWith("tts-1") || OPENAI_BASIC_VOICES.includes(v.voiceId);
-                  update({ ...s, voice: { ...v, modelId, ...(keep ? {} : { voiceId: "alloy", voiceName: "alloy" }) } });
-                }}
-              />
-            </Field>
-            <Field label="Voix">
-              {v.provider === "openai" ? (
-                <Select
-                  value={v.voiceId}
-                  onChange={(e) => update({ ...s, voice: { ...v, voiceId: e.target.value, voiceName: e.target.value } })}
-                  options={(v.modelId.startsWith("tts-1") ? OPENAI_BASIC_VOICES : OPENAI_VOICES).map((x) => ({ value: x, label: x.charAt(0).toUpperCase() + x.slice(1) }))}
-                />
-              ) : (
-                <ElevenVoiceSelect value={v.voiceId} name={v.voiceName} onChange={(voiceId, voiceName) => update({ ...s, voice: { ...v, voiceId, voiceName } })} />
-              )}
-            </Field>
+            {v.provider === "voicestudio" ? (
+              <VsFields voice={v} catalog={vsCat.catalog} onChange={(voice) => update({ ...s, voice })} />
+            ) : (
+              <>
+                <Field label="Modèle">
+                  <ModelSelect
+                    key={v.provider}
+                    provider={v.provider}
+                    kind="voice"
+                    value={v.modelId}
+                    onChange={(modelId) => {
+                      // Les modèles tts-1 n'ont que les 9 voix d'origine.
+                      const keep = v.provider !== "openai" || !modelId.startsWith("tts-1") || OPENAI_BASIC_VOICES.includes(v.voiceId);
+                      update({ ...s, voice: { ...v, modelId, ...(keep ? {} : { voiceId: "alloy", voiceName: "alloy" }) } });
+                    }}
+                  />
+                </Field>
+                <Field label="Voix">
+                  {v.provider === "openai" ? (
+                    <Select
+                      value={v.voiceId}
+                      onChange={(e) => update({ ...s, voice: { ...v, voiceId: e.target.value, voiceName: e.target.value } })}
+                      options={(v.modelId.startsWith("tts-1") ? OPENAI_BASIC_VOICES : OPENAI_VOICES).map((x) => ({ value: x, label: x.charAt(0).toUpperCase() + x.slice(1) }))}
+                    />
+                  ) : (
+                    <ElevenVoiceSelect value={v.voiceId} name={v.voiceName} onChange={(voiceId, voiceName) => update({ ...s, voice: { ...v, voiceId, voiceName } })} />
+                  )}
+                </Field>
+              </>
+            )}
           </div>
-          {v.provider === "openai" ? keyFor("openai") : <ElevenKeys accounts={eleven} onChanged={loadKeys} />}
+          {v.provider === "voicestudio" ? (
+            <>
+              <VsStatusLine catalog={vsCat.catalog} loading={vsCat.loading} onReload={vsCat.reload} />
+              <VsTools catalog={vsCat.catalog} voice={v} onVoice={(voice) => update({ ...s, voice })} onCreated={vsCat.remember} onReload={vsCat.reload} />
+              <VsMore
+                voice={v}
+                vs={s.voicestudio}
+                keyInfo={secret("voicestudio")}
+                onVoice={(voice) => update({ ...s, voice })}
+                onVs={(voicestudio) => {
+                  const next = { ...s, voicestudio };
+                  update(next);
+                  // Nouvelle adresse : enregistrée tout de suite pour revérifier VoiceStudio à cette adresse.
+                  if (voicestudio.url !== s.voicestudio.url) void api.saveSettings(next).then(vsCat.reload, () => {});
+                }}
+                onKeyChanged={() => {
+                  loadKeys();
+                  vsCat.reload();
+                }}
+                fallback={
+                  <div className="grid gap-3 sm:pl-[52px]">
+                    <Field label="Voix de secours">
+                      <ElevenVoiceSelect
+                        value={s.voicestudio.fallbackVoiceId}
+                        name={s.voicestudio.fallbackVoiceName}
+                        onChange={(fallbackVoiceId, fallbackVoiceName) => update({ ...s, voicestudio: { ...s.voicestudio, fallbackVoiceId, fallbackVoiceName } })}
+                      />
+                    </Field>
+                    <ElevenKeys accounts={eleven} onChanged={loadKeys} />
+                  </div>
+                }
+              />
+            </>
+          ) : v.provider === "openai" ? (
+            keyFor("openai")
+          ) : (
+            <ElevenKeys accounts={eleven} onChanged={loadKeys} />
+          )}
         </Row>
 
         {/* Vidéo */}
@@ -684,6 +733,9 @@ export default function Settings() {
           </div>
           {subSource === "whisper" && keyFor("openai")}
           {subSource === "scribe" && v.provider !== "elevenlabs" && <ElevenKeys accounts={eleven} onChanged={loadKeys} />}
+          {subSource === "voicestudio" && (
+            <p className="text-[13px] text-ink-3">VoiceStudio doit être lancé au moment de générer, avec un modèle de transcription installé (bibliothèque de VoiceStudio).</p>
+          )}
           {subSource === "alignment" && v.provider === "openai" && (
             <p className="text-[13px] text-ink-3">Avec une voix OpenAI, le minutage des mots est retrouvé par Whisper (même clé OpenAI).</p>
           )}

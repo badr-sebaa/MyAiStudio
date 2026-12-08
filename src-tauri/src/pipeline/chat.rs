@@ -407,6 +407,143 @@ pub async fn send(core: &Core, project_id: Option<String>, text: String, files: 
     Ok(project.id)
 }
 
+// ───────────────────────────── Autre langue ─────────────────────────────
+
+fn translate_prompt(from: &str, to: &str) -> String {
+    format!(
+        "Tu traduis le texte d'une vidéo courte pour les réseaux sociaux, de « {from} » vers « {to} ».\n\
+         Tu reçois un JSON : titre, description, hashtags et, pour chaque scène, la narration (lue par une voix off) \
+         et le texte affiché à l'écran.\n\
+         Règles :\n\
+         - Traduis naturellement, comme un créateur natif qui parle à son public : même ton, même énergie, \
+           mêmes accroches. Adapte les expressions plutôt que de traduire mot à mot.\n\
+         - Chaque narration doit durer à peu près le même temps à l'oral que l'original.\n\
+         - Garde exactement le même nombre de scènes, dans le même ordre.\n\
+         - Un texte à l'écran vide reste vide.\n\
+         - Hashtags adaptés au public de cette langue (sans espace, avec #).\n\
+         - Pas de Markdown, pas d'emojis ajoutés dans les narrations.\n\
+         Réponds uniquement avec ce JSON :\n\
+         {{\"title\": \"...\", \"description\": \"...\", \"hashtags\": [\"#...\"], \
+         \"scenes\": [{{\"narration\": \"...\", \"on_screen_text\": \"...\"}}]}}"
+    )
+}
+
+/// Traduction renvoyée par l'IA → plan de la nouvelle vidéo (mêmes scènes, mêmes visuels).
+pub fn parse_translation(v: &Value, plan: &Plan, language: &str) -> AppResult<Plan> {
+    let scenes = v["scenes"]
+        .as_array()
+        .ok_or_else(|| AppError::Msg("La traduction de l'IA est incomplète (scènes manquantes). Réessaie.".into()))?;
+    if scenes.len() != plan.scenes.len() {
+        bail!(
+            "La traduction de l'IA n'a pas le même nombre de scènes ({} au lieu de {}). Réessaie.",
+            scenes.len(),
+            plan.scenes.len()
+        );
+    }
+    let mut out = plan.clone();
+    out.language = language.to_string();
+    for (dst, src) in out.scenes.iter_mut().zip(scenes) {
+        let narration = src["narration"].as_str().or_else(|| src.as_str()).unwrap_or("").trim();
+        if narration.is_empty() {
+            bail!("La traduction de l'IA a laissé une scène vide. Réessaie.");
+        }
+        dst.narration = narration.to_string();
+        let on_screen = src["on_screen_text"].as_str().or_else(|| src["onScreenText"].as_str()).unwrap_or("").trim();
+        if !dst.on_screen_text.trim().is_empty() && !on_screen.is_empty() {
+            dst.on_screen_text = on_screen.to_string();
+        }
+    }
+    if let Some(t) = v["title"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
+        out.title = truncate(t, 100);
+    }
+    if let Some(d) = v["description"].as_str().map(str::trim).filter(|d| !d.is_empty()) {
+        out.description = d.to_string();
+    }
+    let tags: Vec<String> =
+        v["hashtags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
+    if !tags.is_empty() {
+        out.hashtags = normalize_hashtags(&tags, "");
+    }
+    Ok(out)
+}
+
+/// Version d'une vidéo dans une autre langue (nouvelle conversation) : l'IA traduit le texte,
+/// les visuels sont repris, la voix et les sous-titres seront refaits dans la nouvelle langue.
+pub async fn translate(core: &Core, source_id: &str, language: &str) -> AppResult<Project> {
+    let language = language.trim();
+    if language.is_empty() {
+        bail!("Choisis une langue.");
+    }
+    let source = models::get_project(&core.db, source_id)?;
+    let plan = current_plan(core, &source)?
+        .ok_or_else(|| AppError::Msg("Cette vidéo n'a pas de texte à traduire.".into()))?;
+    if plan.language.trim().eq_ignore_ascii_case(language) {
+        bail!("Cette vidéo est déjà en {language}.");
+    }
+    let settings = core.settings();
+    let (model, note) = llm::resolve(core, &settings.script)?;
+    if let Some(n) = note {
+        log::warn!("{n}");
+    }
+    let input = serde_json::json!({
+        "title": plan.title,
+        "description": plan.description,
+        "hashtags": plan.hashtags,
+        "scenes": plan.scenes.iter().map(|s| serde_json::json!({
+            "narration": s.narration,
+            "on_screen_text": s.on_screen_text,
+        })).collect::<Vec<_>>(),
+    });
+    let req = LlmRequest {
+        system: translate_prompt(&plan.language, language),
+        parts: vec![Part::Text(serde_json::to_string_pretty(&input)?)],
+        json: true,
+        max_tokens: 8000,
+    };
+    let raw = llm::generate(core, &model, &req).await?;
+    let translated = parse_translation(&extract_json(&raw)?, &plan, language)?;
+
+    let db = &core.db;
+    let id = new_id();
+    let dir = project_dir(core, &translated.title, &id)?;
+    let mut cfg = ProjectConfig::resolve(&settings, None, None, source.config.instructions.clone(), false);
+    cfg.format = source.config.format.clone();
+    cfg.duration_sec = source.config.duration_sec;
+    cfg.language = language.to_string();
+    models::insert_project(
+        db,
+        NewProject {
+            id: &id,
+            style_id: source.style_id.as_deref(),
+            title: &translated.title,
+            topic: &translated.title,
+            config: &cfg,
+            dir: &dir,
+        },
+    )?;
+    let project = models::get_project(db, &id)?;
+    models::add_chat_message(db, &id, "user", &format!("Version en {language} de « {} »", plan.title), &[], None)?;
+    let reply = format!(
+        "Voici la version en {language} : le texte est traduit et les visuels sont repris. \
+         La voix et les sous-titres sont refaits dans cette langue."
+    );
+    models::add_chat_message(db, &id, "assistant", &reply, &[], Some(&serde_json::to_value(&translated)?))?;
+    apply_plan(core, &project, &translated)?;
+    // Les visuels sont copiés : chaque vidéo garde ses propres fichiers.
+    let scenes_dir = Path::new(&dir).join("scenes");
+    for s in models::list_scenes(db, source_id)? {
+        let (Some(path), Some(kind)) = (s.visual_path.as_deref(), s.visual_kind.as_deref()) else { continue };
+        let src = Path::new(path);
+        if !src.is_file() {
+            continue;
+        }
+        let dest = src.file_name().map(|n| scenes_dir.join(n)).filter(|d| std::fs::copy(src, d).is_ok());
+        let used = dest.unwrap_or_else(|| src.to_path_buf());
+        models::set_scene_visual(db, &id, s.idx, &used.to_string_lossy(), kind)?;
+    }
+    models::get_project(db, &id)
+}
+
 /// Nouvelle description et nouveaux hashtags ; le dernier plan affiché dans le chat est mis à jour.
 pub async fn new_metadata(core: &Core, project_id: &str) -> AppResult<()> {
     let meta = super::script::regenerate_metadata(core, project_id).await?;
@@ -453,6 +590,48 @@ mod tests {
         assert_eq!(plan.scenes.len(), 1);
         assert_eq!(plan.hashtags, vec!["#chats", "#Animaux", "#shorts"]);
         assert_eq!(plan.style, "rythme rapide");
+    }
+
+    #[test]
+    fn translation_keeps_scenes_and_visual_prompts() {
+        let plan = Plan {
+            title: "Les chats".into(),
+            description: "Tout sur les chats.".into(),
+            hashtags: vec!["#chats".into()],
+            format: "9:16".into(),
+            duration: 30,
+            language: "français".into(),
+            style: "rapide".into(),
+            scenes: vec![
+                PlanScene { narration: "Bonjour".into(), visual_prompt: "a cat".into(), on_screen_text: "Salut !".into(), ..Default::default() },
+                PlanScene { narration: "Au revoir".into(), visual_prompt: "a dog".into(), ..Default::default() },
+            ],
+        };
+        let v = json!({
+            "title": "Cats",
+            "hashtags": ["cats", "#CatLovers"],
+            "scenes": [
+                {"narration": " Hello ", "on_screen_text": "Hi!"},
+                {"narration": "Goodbye", "on_screen_text": "Bye"}
+            ]
+        });
+        let t = parse_translation(&v, &plan, "anglais").unwrap();
+        assert_eq!(t.language, "anglais");
+        assert_eq!(t.title, "Cats");
+        // Description absente : on garde l'originale plutôt que rien.
+        assert_eq!(t.description, "Tout sur les chats.");
+        assert_eq!(t.hashtags, vec!["#cats", "#CatLovers"]);
+        assert_eq!(t.scenes[0].narration, "Hello");
+        assert_eq!(t.scenes[0].on_screen_text, "Hi!");
+        assert_eq!(t.scenes[0].visual_prompt, "a cat");
+        // Pas de texte à l'écran dans l'original : il reste vide.
+        assert_eq!(t.scenes[1].on_screen_text, "");
+        assert_eq!(t.format, "9:16");
+
+        let short = json!({"scenes": [{"narration": "Hello"}]});
+        assert!(parse_translation(&short, &plan, "anglais").unwrap_err().to_string().contains("même nombre"));
+        let empty = json!({"scenes": [{"narration": "Hello"}, {"narration": "  "}]});
+        assert!(parse_translation(&empty, &plan, "anglais").is_err());
     }
 
     #[test]

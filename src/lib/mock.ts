@@ -14,6 +14,9 @@ import type {
   SocialAccount,
   Step,
   StudioState,
+  VsArchetype,
+  VsCatalog,
+  VsVoice,
 } from "./types";
 
 const now = Math.floor(Date.now() / 1000);
@@ -55,6 +58,7 @@ const settings: AppSettings = {
     speed: 1.05,
     speakerBoost: true,
   },
+  voicestudio: { url: "http://127.0.0.1:3900", fallback: true, fallbackVoiceId: "JBFqnCBsd6RMkjVDRZzb", fallbackVoiceName: "George" },
   subtitles: {
     enabled: true,
     source: "alignment",
@@ -315,6 +319,52 @@ const prompts: PromptTemplate[] = ["chat", "script", "analysis", "metadata"].map
 
 const delay = <T,>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms));
 
+// VoiceStudio : « ?vs=offline » ou « ?vs=starting » dans l'adresse montre les autres états.
+const vsState = (typeof location !== "undefined" && new URLSearchParams(location.search).get("vs")) || "ready";
+const vsVoices: VsVoice[] = [
+  { id: "a3f9c2e1b7d04f6e8a2c", name: "Ma voix", kind: "clone", language: "French", description: "" },
+  { id: "c81d4e7f2a9b40c3b5e6", name: "Conteuse douce", kind: "design", language: "Auto", description: "female, middle-aged, low pitch" },
+];
+const vsCatalog = (): VsCatalog => ({
+  status:
+    vsState === "ready"
+      ? { state: "ready", url: "http://127.0.0.1:3900", version: "0.5.10", engine: "omnivoice", device: "cuda", message: null }
+      : vsState === "starting"
+        ? { state: "starting", url: "http://127.0.0.1:3900", version: "0.5.10", engine: null, device: null, message: "Chargement du modèle de voix" }
+        : { state: "offline", url: "http://127.0.0.1:3900", version: null, engine: null, device: null, message: null },
+  engines:
+    vsState === "ready"
+      ? [
+          { id: "omnivoice", name: "VoiceStudio (k2-fsa/OmniVoice, 600+ languages)", available: true, reason: null, cloning: true, design: true, presets: [], device: "cuda" },
+          { id: "voxcpm2", name: "VoxCPM2 (30 langs, studio 48 kHz, voice design)", available: true, reason: null, cloning: true, design: true, presets: [], device: "cuda" },
+          {
+            id: "kittentts",
+            name: "KittenTTS (English, 8 preset voices, CPU realtime)",
+            available: true,
+            reason: null,
+            cloning: false,
+            design: false,
+            presets: ["expr-voice-2-f", "expr-voice-2-m", "expr-voice-3-f", "expr-voice-3-m"],
+            device: "cpu",
+          },
+          { id: "cosyvoice", name: "CosyVoice 3 (9 langs, zero-shot, instruct, Apache-2.0)", available: false, reason: "Moteur non installé", cloning: true, design: false, presets: [], device: null },
+        ]
+      : [],
+  voices: vsState === "ready" ? vsVoices : [],
+});
+const vsArchetypes: VsArchetype[] = [
+  { id: "documentary-narrator", name: "Documentary Narrator", icon: "book-open", useCase: "narration", gender: "male", age: "middle-aged", whisper: false, language: "English", featured: true },
+  { id: "bedtime-storyteller", name: "Bedtime Storyteller", icon: "moon", useCase: "narration", gender: "female", age: "elderly", whisper: false, language: "English", featured: true },
+  { id: "energetic-creator", name: "Energetic Creator", icon: "zap", useCase: "social", gender: "female", age: "young adult", whisper: false, language: "English", featured: true },
+  { id: "late-night-host", name: "Late Night Host", icon: "tv", useCase: "entertainment", gender: "male", age: "young adult", whisper: false, language: "English", featured: true },
+  { id: "asmr-whisper", name: "ASMR Whisper", icon: "feather", useCase: "characters", gender: "female", age: "young adult", whisper: true, language: "English", featured: true },
+  { id: "radio-ad", name: "Radio Ad Voice", icon: "megaphone", useCase: "advertisement", gender: "male", age: "middle-aged", whisper: false, language: "English", featured: true },
+  { id: "science-teacher", name: "Science Teacher", icon: "graduation-cap", useCase: "informative", gender: "female", age: "middle-aged", whisper: false, language: "French", featured: true },
+  { id: "friendly-podcaster", name: "Friendly Podcaster", icon: "mic", useCase: "conversational", gender: "male", age: "young adult", whisper: false, language: "English", featured: true },
+  { id: "teen-gamer", name: "Teen Gamer", icon: "gamepad", useCase: "social", gender: "male", age: "teenager", whisper: false, language: "English", featured: false },
+  { id: "wise-grandpa", name: "Wise Grandpa", icon: "book-open", useCase: "narration", gender: "male", age: "elderly", whisper: false, language: "English", featured: false },
+];
+
 export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
   switch (cmd) {
     case "app_info":
@@ -382,6 +432,28 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     }
     case "studio_new_metadata":
       return delay(studio(String(args.id)), 900);
+    case "studio_translate": {
+      const src = projects.find((x) => x.id === args.id) ?? projects[0];
+      const language = String(args.language);
+      const id = `t${Date.now()}`;
+      const title = `${src.title} (${language})`;
+      projects.unshift(
+        project(id, title, "running", 0, {
+          config: { ...src.config, language },
+          metadata: src.metadata ? { ...src.metadata, title } : null,
+          thumbnailPath: src.thumbnailPath,
+        }),
+      );
+      const plan = [...(conversations[src.id] ?? [])].reverse().find((m) => m.plan)?.plan ?? pyramides;
+      conversations[id] = [
+        msg(id, "user", `Version en ${language} de « ${src.title} »`, 0),
+        msg(id, "assistant", `Voici la version en ${language} : mêmes images, texte traduit. La voix et les sous-titres sont refaits dans cette langue.`, 0, {
+          plan: { ...plan, title, language },
+        }),
+      ];
+      stepState[id] = "running";
+      return delay(id, 1500);
+    }
     case "set_video_approved": {
       const p = projects.find((x) => x.id === args.id);
       if (p) p.videoApprovedAt = args.approved ? now : null;
@@ -412,6 +484,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
         { name: "gemini", label: "Google Gemini", set: true, masked: "AIza…x81Q" },
         { name: "fal", label: "fal.ai", set: false, masked: null },
         { name: "pexels", label: "Pexels", set: false, masked: null },
+        { name: "voicestudio", label: "VoiceStudio — clé d'accès (seulement sur un autre ordinateur)", set: false, masked: null },
         { name: "oauth:google_client_secret", label: "Google OAuth — client secret", set: true, masked: "GOCS…k2Pq" },
         { name: "oauth:tiktok_client_secret", label: "TikTok — client secret", set: true, masked: "tk_s…Q7wd" },
         { name: "oauth:meta_app_secret", label: "Meta — clé secrète de l'app", set: false, masked: null },
@@ -451,6 +524,57 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       ]);
     case "test_provider":
       return delay("Clé valide ✔ — 12 modèles disponibles");
+
+    // VoiceStudio
+    case "voicestudio_status":
+      return delay(vsCatalog().status);
+    case "voicestudio_catalog":
+      return delay(vsCatalog(), 300);
+    case "voicestudio_clone":
+    case "voicestudio_design": {
+      const v: VsVoice = {
+        id: `v${Date.now()}`,
+        name: String(args.name),
+        kind: cmd === "voicestudio_clone" ? "clone" : "design",
+        language: cmd === "voicestudio_clone" ? "French" : "Auto",
+        description: "",
+      };
+      vsVoices.push(v);
+      return delay(v, 1500);
+    }
+    case "voicestudio_archetypes": {
+      const q = (args.query ?? {}) as { q?: string; gender?: string; age?: string; featured?: boolean; offset?: number };
+      const text = (q.q ?? "").trim().toLowerCase();
+      const list = vsArchetypes.filter(
+        (a) =>
+          (!q.featured || a.featured) &&
+          (!q.gender || a.gender === q.gender) &&
+          (!q.age || a.age === q.age) &&
+          (!text || a.name.toLowerCase().includes(text) || a.useCase.includes(text)),
+      );
+      const offset = q.offset ?? 0;
+      return delay({ total: list.length, items: list.slice(offset, offset + 48) }, 250);
+    }
+    case "voicestudio_use_archetype": {
+      const a = vsArchetypes.find((x) => x.id === args.id);
+      const v: VsVoice = { id: `v${Date.now()}`, name: String(args.name ?? a?.name ?? "Voix"), kind: "design", language: a?.language ?? "Auto", description: "" };
+      vsVoices.push(v);
+      return delay(v, 600);
+    }
+    case "voicestudio_rename": {
+      const v = vsVoices.find((x) => x.id === args.id);
+      if (v) v.name = String(args.name);
+      return delay(null);
+    }
+    case "voicestudio_delete": {
+      const i = vsVoices.findIndex((x) => x.id === args.id);
+      if (i >= 0) vsVoices.splice(i, 1);
+      return delay(null);
+    }
+    case "voicestudio_try":
+    case "voicestudio_archetype_preview":
+      // Pas d'audio dans l'aperçu navigateur : le lecteur affiche un message.
+      return delay(null, 400);
 
     // Réseaux sociaux
     case "list_social_accounts":

@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { Check, Copy, Loader2, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import {
   useEffect,
   useRef,
@@ -290,7 +291,8 @@ export function Modal({
     return () => window.removeEventListener("keydown", h);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // Rendue dans <body> : un panneau en verre (flou d'arrière-plan) retiendrait sinon la fenêtre à l'intérieur.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[6px]" onMouseDown={onClose}>
       <div
         role="dialog"
@@ -310,7 +312,8 @@ export function Modal({
         <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-line bg-black/10 px-6 py-3.5">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

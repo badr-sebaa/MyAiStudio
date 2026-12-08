@@ -6,7 +6,7 @@ use crate::bail;
 use crate::error::AppResult;
 use crate::models::{self, Style};
 use crate::prompts;
-use crate::providers::{elevenlabs, gemini, llm, openai, LlmRequest, Part};
+use crate::providers::{elevenlabs, gemini, llm, openai, voicestudio, LlmRequest, Part};
 use crate::state::Core;
 use crate::util::{ext_of, mime_for_ext, short};
 use base64::Engine;
@@ -14,17 +14,19 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// Service de transcription utilisable : celui des réglages s'il a une clé, sinon le premier
-/// service configuré (OpenAI, Gemini, ElevenLabs). Le réglage n'est plus affiché dans l'interface.
+/// service configuré (OpenAI, Gemini, ElevenLabs, puis VoiceStudio si c'est la voix choisie).
+/// Le réglage n'est plus affiché dans l'interface.
 fn transcription_provider(core: &Core, preferred: &str) -> String {
     let has = |p: &str| match p {
         "elevenlabs" => elevenlabs::any_key(core).is_ok(),
         "openai" | "gemini" => core.secret(p).is_some(),
+        "voicestudio" => core.settings().voice.provider == "voicestudio",
         _ => false,
     };
     if has(preferred) {
         return preferred.to_string();
     }
-    ["openai", "gemini", "elevenlabs"].into_iter().find(|p| has(p)).unwrap_or(preferred).to_string()
+    ["openai", "gemini", "elevenlabs", "voicestudio"].into_iter().find(|p| has(p)).unwrap_or(preferred).to_string()
 }
 
 async fn transcribe(core: &Core, audio: &Path, provider: &str) -> Option<String> {
@@ -32,6 +34,7 @@ async fn transcribe(core: &Core, audio: &Path, provider: &str) -> Option<String>
         "openai" => openai::transcribe(core, audio, None).await.map(|t| t.text),
         "elevenlabs" => elevenlabs::transcribe(core, audio).await.map(|t| t.text),
         "gemini" => gemini::transcribe_text(core, audio).await,
+        "voicestudio" => voicestudio::transcribe(core, audio, None).await.map(|t| t.text),
         _ => return None,
     };
     match r {

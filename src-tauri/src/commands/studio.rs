@@ -106,6 +106,16 @@ pub fn studio_redo(state: St<'_>, id: String, what: String) -> AppResult<()> {
     studio_generate(state, id)
 }
 
+/// Version de la vidéo dans une autre langue : nouvelle conversation, texte traduit par l'IA,
+/// mêmes visuels ; la voix et les sous-titres sont refaits. Renvoie l'identifiant du nouveau projet.
+#[tauri::command]
+pub async fn studio_translate(state: St<'_>, id: String, language: String) -> AppResult<String> {
+    let project = chat::translate(&state, &id, &language).await?;
+    changed(&state, &project.id);
+    studio_generate(state, project.id.clone())?;
+    Ok(project.id)
+}
+
 /// Nouvelle description et nouveaux hashtags pour la vidéo.
 #[tauri::command]
 pub async fn studio_new_metadata(state: St<'_>, id: String) -> AppResult<StudioState> {

@@ -4,7 +4,7 @@ Studio de création vidéo par IA, à installer sur ton ordinateur (Windows, mac
 
 Tu décris ta vidéo dans un chat, en joignant si tu veux des vidéos ou des photos d'exemple. L'IA te propose un plan avec le script, le titre, la description et les hashtags. Tu l'ajustes en discutant, puis MyIAStudio :
 
-1. génère la voix (ElevenLabs ou OpenAI) ;
+1. génère la voix (ElevenLabs, OpenAI, ou VoiceStudio, gratuit sur ton ordinateur) ;
 2. crée les visuels et les sous-titres ;
 3. monte la vidéo et te la montre en aperçu ;
 4. une fois la vidéo approuvée, la publie sur YouTube, TikTok et Instagram, tout de suite ou à la date et l'heure choisies.
@@ -49,9 +49,9 @@ Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** cl
 | Étape | Choix possibles |
 |---|---|
 | Script et idée de vidéo | Claude (Anthropic), GPT (OpenAI) ou Gemini (Google) |
-| Voix | ElevenLabs, avec plusieurs comptes et bascule automatique quand les crédits d'un compte sont épuisés, ou OpenAI (gpt-4o-mini-tts, tts-1) |
+| Voix | ElevenLabs, avec plusieurs comptes et bascule automatique quand les crédits d'un compte sont épuisés, OpenAI (gpt-4o-mini-tts, tts-1), ou VoiceStudio : gratuit, sur ton ordinateur, avec voix clonées, voix créées sur description et voix prêtes à l'emploi |
 | Vidéo | Images IA animées (Gemini / Imagen, OpenAI), vidéos IA (Google Veo, fal.ai : Kling, Hailuo, Seedance, Wan...), vidéos libres de droits Pexels, ou tes propres fichiers |
-| Sous-titres | Mot à mot, synchronisés sur la voix (gratuit), ou transcrits par OpenAI Whisper ou ElevenLabs Scribe |
+| Sous-titres | Mot à mot, synchronisés sur la voix (gratuit), ou transcrits par OpenAI Whisper, ElevenLabs Scribe ou VoiceStudio (sur ton ordinateur) |
 
 ### Montage
 - FFmpeg assemble les scènes : effet Ken Burns sur les images, voix, musique de fond optionnelle et sous-titres gravés (mot prononcé surligné).
@@ -114,6 +114,23 @@ Choisis Claude, GPT ou Gemini, puis colle la clé API demandée.
 - **ElevenLabs** : crée une clé sur https://elevenlabs.io/app/settings/api-keys avec les accès **Text to Speech**, **Voices (lecture)** et **User (lecture)**. Ajoute **Speech to Text** si tu utilises Scribe pour les sous-titres. Colle-la dans la ligne **Voix**, puis choisis ta voix et écoute-la avec ▶.
 - **Ajouter un compte de secours** enchaîne plusieurs comptes : quand l'un n'a plus de crédits, le suivant prend le relais tout seul.
 - **OpenAI** : la même clé que pour GPT. Les sous-titres sont alors synchronisés grâce à Whisper.
+- **VoiceStudio** : gratuit et sans clé, les voix sont fabriquées sur ton ordinateur.
+  1. Installe l'application depuis https://voicestudio.sh/fr/ et ouvre-la. Au premier lancement, elle télécharge son modèle de voix.
+  2. Dans **Paramètres → Voix**, choisis **VoiceStudio** : MyIAStudio la trouve tout seul et affiche « VoiceStudio prêt ».
+  3. Choisis le moteur et la voix, puis écoute un essai avec ▶.
+
+  Les boutons sous la ligne Voix donnent accès au reste :
+  - **Cloner une voix** : 10 à 30 secondes d'enregistrement (audio ou vidéo), une seule personne qui parle, sans musique. Uniquement ta voix, ou celle d'une personne qui a donné son accord.
+  - **Créer une voix** : décris-la (genre, âge, hauteur, accent, voix chuchotée), sans enregistrement.
+  - **Voix prêtes à l'emploi** : une bibliothèque de voix à écouter, puis à ajouter en un clic.
+  - **Gérer mes voix** : écouter, renommer ou supprimer tes voix.
+
+  Dans **Plus de réglages** :
+  - la vitesse de lecture ;
+  - la **voix de secours ElevenLabs** : si VoiceStudio n'est pas lancé au moment de générer, elle lit toute la vidéo, pour ne jamais mélanger deux voix ;
+  - l'adresse et la clé d'accès, seulement si VoiceStudio tourne sur un autre ordinateur.
+
+  VoiceStudio est bien plus rapide avec une carte graphique. Pour une voix française très naturelle, le clonage donne en général le meilleur résultat.
 
 > ⚠️ **À savoir sur les comptes gratuits.** ElevenLabs interdit de créer plusieurs comptes gratuits pour cumuler les crédits. Ses systèmes détectent cet usage (« unusual activity ») et peuvent couper l'offre gratuite de tous les comptes concernés. L'offre gratuite est aussi réservée à un usage **non commercial** et demande de citer ElevenLabs. Pour des vidéos monétisées, prends un abonnement payant. Le multi-comptes sert alors à enchaîner plusieurs comptes payants, ou des comptes prêtés par des amis.
 
@@ -139,6 +156,11 @@ Commence avec les **images IA animées** (Gemini ou OpenAI) : les vidéos IA (Ve
    - choisis « tout de suite » ou une date.
 
 **Historique**, en haut du chat, rouvre une ancienne conversation ; **Nouvelle vidéo** en commence une autre.
+
+**Version dans une autre langue** : dans le Dashboard, le menu **…** d'une vidéo la refait dans une autre langue.
+- L'IA traduit la voix off, les textes à l'écran, le titre, la description et les hashtags.
+- Les images restent les mêmes ; la voix et les sous-titres sont refaits dans la nouvelle langue, avec la voix choisie dans Paramètres.
+- La nouvelle version se fabrique dans une nouvelle conversation du Studio. Regarde-la, puis approuve-la.
 
 Les vidéos sont enregistrées dans **Vidéos/MyIAStudio**, un sous-dossier par vidéo. Le dossier se change dans **Paramètres → Plus de réglages**.
 
@@ -282,7 +304,7 @@ src/                     Interface React
 src-tauri/src/
   commands/              Commandes appelées par l'interface
   pipeline/              Chat du Studio (plan, description, hashtags) → voix → visuels → sous-titres → montage
-  providers/             Claude, GPT, Gemini, ElevenLabs (multi-comptes), voix OpenAI, fal.ai, Pexels, visuels
+  providers/             Claude, GPT, Gemini, ElevenLabs (multi-comptes), voix OpenAI, VoiceStudio (local), fal.ai, Pexels, visuels
   media/                 FFmpeg (détection, téléchargement, Ken Burns) et sous-titres ASS
   social/                OAuth, YouTube, TikTok, Instagram, planificateur des publications
   db.rs, models.rs       Base SQLite
@@ -312,7 +334,7 @@ Sur un dépôt privé, les minutes GitHub Actions sont limitées par mois, et le
 - **Clés et jetons** : ils sont chiffrés (AES-256-GCM).
   - Sous Windows, la clé de chiffrement est rangée dans le Gestionnaire d'identification.
   - Ailleurs, elle est dans un fichier protégé du dossier de données.
-- **Réseau** : aucune télémétrie. Les requêtes partent directement vers les services que tu as configurés : fournisseurs d'IA, ElevenLabs, Pexels, YouTube, TikTok, Meta.
+- **Réseau** : aucune télémétrie. Les requêtes partent directement vers les services que tu as configurés : fournisseurs d'IA, ElevenLabs, Pexels, YouTube, TikTok, Meta. Les échanges avec VoiceStudio restent sur ton ordinateur (adresse locale), sauf si tu indiques l'adresse d'un autre ordinateur.
 
 ---
 
@@ -328,6 +350,8 @@ Sur un dépôt privé, les minutes GitHub Actions sont limitées par mois, et le
 | TikTok : vidéo visible par toi seul | Application non auditée : voir [TikTok](#tiktok). |
 | Instagram : « aucun compte professionnel trouvé » | Passe le compte en professionnel, relie-le à une Page Facebook et coche cette Page pendant la connexion. |
 | ElevenLabs : « unusual activity » | Offre gratuite bloquée par ElevenLabs : utilise un compte payant. |
+| VoiceStudio : « n'est pas lancé » | Ouvre l'application VoiceStudio et attends la fin de son démarrage. S'il tourne sur un autre ordinateur, indique son adresse dans Paramètres → Voix → Plus de réglages. |
+| VoiceStudio : sous-titres impossibles | Installe un modèle de transcription dans la bibliothèque de modèles de VoiceStudio, ou choisis « Synchronisés sur la voix ». |
 | Publication TikTok / Instagram en retard | L'application était fermée : elle publie au démarrage suivant. Active le lancement au démarrage. |
 
 **Journaux** (à joindre si tu signales un bug) :
