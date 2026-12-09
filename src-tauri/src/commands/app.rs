@@ -3,6 +3,7 @@
 use super::St;
 use crate::bail;
 use crate::error::{AppError, AppResult};
+use crate::free;
 use crate::models::{self, Post, Project};
 use crate::prompts::{self, PromptTemplate};
 use crate::providers::{elevenlabs, fal, gemini, llm, openai, voicestudio, ModelInfo};
@@ -72,9 +73,26 @@ pub async fn download_ffmpeg(state: St<'_>) -> AppResult<FfmpegInfo> {
 
 // ───────────────────────────── Réglages ─────────────────────────────
 
+/// Mode gratuit : les choix payants des réglages sont remplacés par des choix gratuits.
+fn enforce_free(state: &crate::state::Core, s: &mut AppSettings) -> bool {
+    if !s.free_only {
+        return false;
+    }
+    let has_eleven = models::list_eleven(&state.db).map(|l| !l.is_empty()).unwrap_or(false);
+    let changes = free::make_free(s, has_eleven);
+    for c in &changes {
+        log::info!("Mode gratuit — {c}");
+    }
+    !changes.is_empty()
+}
+
 #[tauri::command]
 pub fn get_settings(state: St<'_>) -> AppResult<AppSettings> {
-    settings::load(&state.db)
+    let mut s = settings::load(&state.db)?;
+    if enforce_free(&state, &mut s) {
+        settings::save(&state.db, &s)?;
+    }
+    Ok(s)
 }
 
 #[tauri::command]
@@ -83,6 +101,7 @@ pub fn save_settings(state: St<'_>, settings: AppSettings) -> AppResult<AppSetti
     let mut s = settings;
     s.max_parallel_projects = s.max_parallel_projects.clamp(1, 4);
     s.scene_concurrency = s.scene_concurrency.clamp(1, 6);
+    enforce_free(&state, &mut s);
     settings::save(&state.db, &s)?;
     let (o, n) = (old.max_parallel_projects.clamp(1, 4) as usize, s.max_parallel_projects as usize);
     if n > o {

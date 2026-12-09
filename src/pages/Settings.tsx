@@ -16,6 +16,7 @@ import {
   PenLine,
   Play,
   Plus,
+  ShieldCheck,
   Square,
   Trash2,
 } from "lucide-react";
@@ -24,7 +25,7 @@ import { useNavigate } from "react-router";
 import { Badge, Button, confirmAction, Field, IconButton, Input, Select, Slider, Textarea, Toggle, toast } from "../components/ui";
 import { useVsCatalog, VS_DEFAULT_LABEL, VsFields, VsMore, VsStatusLine, VsTools } from "../components/VoiceStudio";
 import { api, errorText, getAutostart, isTauri, pickFiles, pickFolder, setAutostart } from "../lib/api";
-import { DEFAULT_TEXT_MODELS, DEFAULT_VISUAL_MODELS, FORMAT_SHORT, LANGUAGES, number, TEXT_PROVIDERS, VISUAL_PROVIDERS } from "../lib/format";
+import { costOption, DEFAULT_TEXT_MODELS, DEFAULT_VISUAL_MODELS, FORMAT_SHORT, LANGUAGES, number, TEXT_PROVIDERS, VISUAL_PROVIDERS } from "../lib/format";
 import type { AppInfo, AppSettings, ElevenAccount, ModelInfo, PromptTemplate, SecretInfo, VoiceInfo } from "../lib/types";
 
 // ───────────────────────────── Catalogue ─────────────────────────────
@@ -77,12 +78,13 @@ const FALLBACK: Record<string, ModelInfo[]> = {
 const OPENAI_VOICES = ["alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "ballad", "verse", "marin", "cedar"];
 const OPENAI_BASIC_VOICES = OPENAI_VOICES.slice(0, 9);
 
+// Scribe est inclus dans les forfaits ElevenLabs, mais sa consommation ne peut pas être vérifiée à l'avance.
 const SUBTITLE_SOURCES = [
-  { id: "alignment", label: "Synchronisés sur la voix (gratuit)", model: null },
-  { id: "whisper", label: "OpenAI Whisper", model: "whisper-1" },
-  { id: "scribe", label: "ElevenLabs Scribe", model: "scribe_v1" },
-  { id: "voicestudio", label: "VoiceStudio (gratuit, sur ton ordinateur)", model: "Transcription locale" },
-  { id: "none", label: "Pas de sous-titres", model: null },
+  { id: "alignment", label: "Synchronisés sur la voix (gratuit)", model: null, paid: false },
+  { id: "whisper", label: "OpenAI Whisper", model: "whisper-1", paid: true },
+  { id: "scribe", label: "ElevenLabs Scribe", model: "scribe_v1", paid: true },
+  { id: "voicestudio", label: "VoiceStudio (gratuit, sur ton ordinateur)", model: "Transcription locale", paid: false },
+  { id: "none", label: "Pas de sous-titres", model: null, paid: false },
 ];
 
 const modelCache = new Map<string, Promise<ModelInfo[]>>();
@@ -406,6 +408,62 @@ function Row({ icon, title, hint, children }: { icon: ReactNode; title: string; 
   );
 }
 
+/** Mode gratuit : MyIAStudio n'utilise que des services gratuits ou inclus dans un forfait. */
+function FreeMode({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const [why, setWhy] = useState(false);
+  return (
+    <div className="glass mb-5 grid gap-4 rounded-[28px] px-6 py-5 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <div className="flex items-start gap-3">
+        <div
+          className={clsx(
+            "flex size-10 shrink-0 items-center justify-center rounded-full shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] [&_svg]:size-5",
+            on ? "bg-emerald-400/14 text-emerald-300" : "bg-amber-400/14 text-amber-300",
+          )}
+        >
+          <ShieldCheck />
+        </div>
+        <div>
+          <h3 className="font-display text-[17px] font-semibold text-ink">Mode gratuit</h3>
+          <p className="mt-0.5 text-[13px] leading-snug text-ink-3">Rien n'est payé à l'usage.</p>
+        </div>
+      </div>
+      <div className="grid min-w-0 gap-3">
+        <Toggle
+          checked={on}
+          onChange={onChange}
+          label="Seulement ce qui est gratuit ou inclus dans mes forfaits"
+          hint={on ? "Claude, GPT, OpenAI, Veo, fal.ai et les images IA ne sont jamais appelés." : undefined}
+        />
+        {on ? (
+          <ul className="grid list-disc gap-1 pl-5 text-[13px] text-ink-2 sm:pl-[68px]">
+            <li>Script : Gemini, gratuit avec une clé Google AI Studio sans facturation.</li>
+            <li>Voix : VoiceStudio (gratuit) ou ElevenLabs, sans jamais dépasser les crédits de ton forfait.</li>
+            <li>Vidéo : Pexels ou tes propres vidéos et images.</li>
+            <li>Sous-titres : synchronisés sur la voix.</li>
+          </ul>
+        ) : (
+          <p className="text-[13px] text-amber-200 sm:pl-[52px]">Mode gratuit coupé : les options marquées « payant » sont facturées à l'usage par leur fournisseur.</p>
+        )}
+        <div className="sm:pl-[52px]">
+          <button type="button" onClick={() => setWhy(!why)} className="inline-flex items-center gap-1 text-[13px] text-ink-3 transition hover:text-ink">
+            <ChevronRight className={clsx("size-3.5 transition-transform", why && "rotate-90")} />
+            Et mon abonnement Claude Pro ?
+          </button>
+          {why && (
+            <div className="mt-2 grid gap-2 text-[13px] leading-relaxed text-ink-2">
+              <p>
+                Il marche sur claude.ai, l'appli Claude et Claude Code, mais Anthropic ne permet pas à une autre application de s'en servir. Une clé API Claude est
+                facturée à part, en crédits d'API, même avec Pro : c'est pour ça que Claude est coupé ici.
+              </p>
+              <p>Pour profiter quand même de Claude : écris ton script sur claude.ai, puis colle-le dans le chat du Studio. Il est gardé mot pour mot.</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Collapsible({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
@@ -562,6 +620,31 @@ export default function Settings() {
   const subModel = SUBTITLE_SOURCES.find((x) => x.id === subSource)?.model;
   const visualKind = vis.provider === "veo" ? "video" : "image";
   const visualHasModel = !["pexels", "local"].includes(vis.provider);
+  const free = s.freeOnly;
+
+  // Enregistré tout de suite : en mode gratuit, Rust remplace les choix payants et renvoie les réglages.
+  const setFree = async (on: boolean) => {
+    if (
+      !on &&
+      !(await confirmAction(
+        "Couper le mode gratuit ? Claude, GPT, Veo, fal.ai et les images IA pourront être choisis, et seront facturés à l'usage par leur fournisseur.",
+      ))
+    )
+      return;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const before = latest.current ?? s;
+    try {
+      const saved = await api.saveSettings({ ...before, freeOnly: on });
+      setS(saved);
+      latest.current = saved;
+      setSaving("saved");
+      const changed = (["script", "visuals", "voice", "subtitles"] as const).some((k) => JSON.stringify(before[k]) !== JSON.stringify(saved[k]));
+      if (on) toast(changed ? "Mode gratuit activé : les choix payants sont remplacés par des options gratuites." : "Mode gratuit activé.", "success");
+    } catch (e) {
+      toast(errorText(e), "danger");
+    }
+  };
 
   return (
     <>
@@ -578,6 +661,8 @@ export default function Settings() {
           {saving === "saving" ? "Enregistrement…" : saving === "saved" ? "Enregistré" : "Enregistrement automatique"}
         </span>
       </div>
+
+      <FreeMode on={free} onChange={(on) => void setFree(on)} />
 
       <div className="glass divide-y divide-line rounded-[28px]">
         {/* Voix */}
@@ -598,8 +683,8 @@ export default function Settings() {
                   })
                 }
                 options={[
-                  { value: "elevenlabs", label: "ElevenLabs" },
-                  { value: "openai", label: "OpenAI" },
+                  { value: "elevenlabs", label: free ? "ElevenLabs · forfait" : "ElevenLabs" },
+                  costOption("openai", "OpenAI", true, free),
                   { value: "voicestudio", label: "VoiceStudio (gratuit)" },
                 ]}
               />
@@ -682,7 +767,7 @@ export default function Settings() {
               <Select
                 value={vis.provider}
                 onChange={(e) => update({ ...s, visuals: { ...vis, provider: e.target.value, model: DEFAULT_VISUAL_MODELS[e.target.value] ?? "" } })}
-                options={VISUAL_PROVIDERS.map((p) => ({ value: p.id, label: p.label }))}
+                options={VISUAL_PROVIDERS.map((p) => costOption(p.id, p.label, p.paid, free))}
               />
             </Field>
             {visualHasModel ? (
@@ -710,6 +795,7 @@ export default function Settings() {
             )}
           </div>
           {keyFor(visualNeeds)}
+          <p className="text-[13px] text-ink-3">Claude n'apparaît pas ici : il écrit le script, mais ne fabrique ni images ni vidéos.</p>
         </Row>
 
         {/* Sous-titres */}
@@ -724,7 +810,7 @@ export default function Settings() {
                     subtitles: e.target.value === "none" ? { ...s.subtitles, enabled: false } : { ...s.subtitles, enabled: true, source: e.target.value },
                   })
                 }
-                options={SUBTITLE_SOURCES.map((x) => ({ value: x.id, label: x.label }))}
+                options={SUBTITLE_SOURCES.map((x) => costOption(x.id, x.label, x.paid, free))}
               />
             </Field>
             <Field label="Modèle">
@@ -751,7 +837,7 @@ export default function Settings() {
                   const ref = { provider: e.target.value, model: DEFAULT_TEXT_MODELS[e.target.value] ?? "" };
                   update({ ...s, script: ref, metadata: ref });
                 }}
-                options={TEXT_PROVIDERS.map((p) => ({ value: p.id, label: p.label }))}
+                options={TEXT_PROVIDERS.map((p) => costOption(p.id, p.label, p.paid, free))}
               />
             </Field>
             <Field label="Modèle">
@@ -765,6 +851,12 @@ export default function Settings() {
             </Field>
           </div>
           {keyFor(s.script.provider)}
+          {s.script.provider === "gemini" && (
+            <p className="text-[13px] text-ink-3">
+              Gemini est gratuit avec une clé créée sur Google AI Studio, dans un projet sans facturation : au-delà du quota gratuit, Google refuse la demande au lieu de
+              la facturer.
+            </p>
+          )}
         </Row>
       </div>
 

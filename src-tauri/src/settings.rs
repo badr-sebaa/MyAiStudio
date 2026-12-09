@@ -16,7 +16,7 @@ pub struct ModelRef {
 
 impl Default for ModelRef {
     fn default() -> Self {
-        ModelRef { provider: "anthropic".into(), model: "claude-sonnet-5-5".into() }
+        ModelRef { provider: "gemini".into(), model: "gemini-flash-latest".into() }
     }
 }
 
@@ -62,8 +62,8 @@ pub struct VisualSettings {
 impl Default for VisualSettings {
     fn default() -> Self {
         VisualSettings {
-            provider: "gemini_image".into(),
-            model: "gemini-2.5-flash-image".into(),
+            provider: "pexels".into(),
+            model: String::new(),
             style_suffix: "cinematic lighting, highly detailed, vertical composition".into(),
             negative_prompt: "text, watermark, logo, subtitles, blurry, distorted".into(),
             veo_resolution: "720p".into(),
@@ -259,6 +259,8 @@ pub struct AppSettings {
     pub publishing: PublishingSettings,
     pub oauth: OAuthApps,
     pub minimize_to_tray: bool,
+    /// Mode gratuit : uniquement des services gratuits ou inclus dans un forfait (voir `free.rs`).
+    pub free_only: bool,
 }
 
 impl Default for AppSettings {
@@ -271,9 +273,9 @@ impl Default for AppSettings {
             duration_sec: 45,
             fps: 30,
             analysis: ModelRef::new("gemini", "gemini-flash-latest"),
-            script: ModelRef::new("anthropic", "claude-sonnet-5-5"),
-            metadata: ModelRef::new("anthropic", "claude-haiku-5-5"),
-            transcription: "openai".into(),
+            script: ModelRef::new("gemini", "gemini-flash-latest"),
+            metadata: ModelRef::new("gemini", "gemini-flash-latest"),
+            transcription: "gemini".into(),
             visuals: VisualSettings::default(),
             voice: VoiceSettings::default(),
             voicestudio: VoiceStudioSettings::default(),
@@ -286,6 +288,7 @@ impl Default for AppSettings {
             publishing: PublishingSettings::default(),
             oauth: OAuthApps::default(),
             minimize_to_tray: true,
+            free_only: true,
         }
     }
 }
@@ -456,5 +459,7 @@ mod tests {
         // Réglages d'avant VoiceStudio : valeurs par défaut.
         assert_eq!(s.voicestudio.url, "http://127.0.0.1:3900");
         assert!(s.voicestudio.fallback);
+        // Réglages d'avant le mode gratuit : il est activé.
+        assert!(s.free_only);
     }
 }

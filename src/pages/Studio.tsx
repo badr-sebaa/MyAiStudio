@@ -361,9 +361,10 @@ function Frame({ format, children, className }: { format: string; children: Reac
 
 function settingsSummary(s: AppSettings | null): string | null {
   if (!s) return null;
-  const voice = s.voice.provider === "openai" ? `${s.voice.voiceId} (OpenAI)` : `${s.voice.voiceName || "voix"} (ElevenLabs)`;
+  const service = s.voice.provider === "voicestudio" ? "VoiceStudio" : "ElevenLabs";
+  const voice = s.voice.provider === "openai" ? `${s.voice.voiceId} (OpenAI)` : `${s.voice.voiceName || "voix"} (${service})`;
   const visuals = VISUAL_PROVIDERS.find((v) => v.id === s.visuals.provider)?.short ?? s.visuals.provider;
-  return `Voix ${voice} · ${visuals}`;
+  return `Voix ${voice} · ${visuals}${s.freeOnly ? " · mode gratuit" : ""}`;
 }
 
 function PreviewPanel({

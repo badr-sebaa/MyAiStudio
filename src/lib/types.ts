@@ -105,6 +105,8 @@ export interface AppSettings {
   publishing: PublishingSettings;
   oauth: OAuthApps;
   minimizeToTray: boolean;
+  /** Mode gratuit : seulement des services gratuits ou inclus dans un forfait. */
+  freeOnly: boolean;
 }
 
 export interface ProjectConfig {

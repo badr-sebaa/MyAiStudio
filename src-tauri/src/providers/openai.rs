@@ -14,6 +14,7 @@ use std::time::Duration;
 const API: &str = "https://api.openai.com/v1";
 
 pub async fn generate(core: &Core, model: &str, req: &LlmRequest) -> AppResult<String> {
+    crate::free::guard(core, "GPT (API OpenAI)")?;
     let key = core.require_secret("openai", "OpenAI")?;
     let mut content: Vec<Value> = Vec::new();
     for p in &req.parts {
@@ -106,6 +107,7 @@ pub async fn list_models(core: &Core, purpose: &str) -> AppResult<Vec<ModelInfo>
 
 /// Génère une image (PNG/JPEG) et retourne ses octets.
 pub async fn generate_image(core: &Core, model: &str, prompt: &str, format: &str, quality: &str) -> AppResult<Vec<u8>> {
+    crate::free::guard(core, "OpenAI Images")?;
     let key = core.require_secret("openai", "OpenAI")?;
     let is_dalle = model.starts_with("dall-e");
     let size = match (format, is_dalle) {
@@ -153,6 +155,7 @@ pub const TTS_MODELS: &[(&str, &str)] = &[
 
 /// Synthèse vocale (MP3). `speed` n'est accepté que par les modèles « tts-1 ».
 pub async fn speech(core: &Core, model: &str, voice: &str, text: &str, speed: f32) -> AppResult<Vec<u8>> {
+    crate::free::guard(core, "OpenAI TTS (voix)")?;
     let key = core.require_secret("openai", "OpenAI")?;
     let model = if model.trim().is_empty() { "gpt-4o-mini-tts" } else { model.trim() };
     let voice = if voice.trim().is_empty() { "alloy" } else { voice.trim() };
@@ -179,6 +182,7 @@ pub async fn speech(core: &Core, model: &str, voice: &str, text: &str, speed: f3
 
 /// Transcription Whisper avec horodatage par mot.
 pub async fn transcribe(core: &Core, path: &Path, language_hint: Option<&str>) -> AppResult<Transcript> {
+    crate::free::guard(core, "OpenAI Whisper")?;
     let key = core.require_secret("openai", "OpenAI")?;
     let bytes = tokio::fs::read(path).await?;
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "audio.mp3".into());

@@ -230,7 +230,26 @@ fn fr_date(ts: i64) -> String {
         .unwrap_or_else(|| "?".into())
 }
 
+/// Mode gratuit : crédits relus juste avant la voix (jamais au-delà du forfait).
+async fn refreshed(core: &Core, acc: ElevenAccount) -> ElevenAccount {
+    if let Err(e) = refresh_account(core, &acc).await {
+        return ElevenAccount { last_error: Some(e.to_string()), ..acc };
+    }
+    models::get_eleven(&core.db, &acc.id).ok().flatten().unwrap_or(acc)
+}
+
+/// Mode gratuit : un compte n'est pris que si ses crédits viennent d'être lus sans erreur.
+/// Retourne la raison du refus, sinon `None`.
+fn unverified(acc: &ElevenAccount) -> Option<String> {
+    match &acc.last_error {
+        Some(e) => Some(truncate(e, 120)),
+        None if acc.character_limit <= 0 => Some("crédits inconnus".into()),
+        None => None,
+    }
+}
+
 /// Synthèse vocale avec rotation automatique des comptes.
+/// En mode gratuit, un compte n'est jamais utilisé au-delà des crédits de son forfait.
 pub async fn pool_tts(
     core: &Core,
     v: &VoiceSettings,
@@ -246,9 +265,12 @@ pub async fn pool_tts(
             "Aucun compte ElevenLabs configuré. Ajoute au moins une clé API dans « Paramètres » → Voix.".into(),
         ));
     }
+    let free = crate::free::active(core);
+    let context = [previous, next].iter().flatten().map(|t| t.chars().count() as i64).sum::<i64>();
     let mut skipped: Vec<String> = Vec::new();
     for acc in accounts {
         let ts = now();
+        let acc = if free && acc.enabled { refreshed(core, acc).await } else { acc };
         if !usable(&acc, needed, ts) {
             let why = match acc.status.as_str() {
                 _ if !acc.enabled => "désactivé".to_string(),
@@ -260,6 +282,15 @@ pub async fn pool_tts(
             skipped.push(format!("{} ({why})", acc.label));
             continue;
         }
+        if free {
+            if let Some(why) = unverified(&acc) {
+                skipped.push(format!("{} (mode gratuit, crédits non vérifiés : {why})", acc.label));
+                continue;
+            }
+        }
+        // Mode gratuit : les phrases voisines (meilleure intonation) seulement si le reste du forfait les couvre aussi.
+        let with_context = !free || acc.remaining() >= needed + context;
+        let (prev, nxt) = if with_context { (previous, next) } else { (None, None) };
         let Some(key) = core.secret(&secret_name(&acc.id)) else {
             models::set_eleven_status(&core.db, &acc.id, "invalid", Some("Clé API absente"))?;
             skipped.push(format!("{} (clé absente)", acc.label));
@@ -268,7 +299,7 @@ pub async fn pool_tts(
         let mut attempt = 0;
         loop {
             attempt += 1;
-            match tts_once(&core.http, &key, v, text, previous, next).await {
+            match tts_once(&core.http, &key, v, text, prev, nxt).await {
                 Ok((audio, alignment)) => {
                     models::add_eleven_usage(&core.db, &acc.id, needed)?;
                     // Mise à jour exacte des crédits (appel léger), sans bloquer en cas d'échec.
@@ -420,6 +451,7 @@ pub async fn list_models(core: &Core) -> AppResult<Vec<ModelInfo>> {
 
 /// Transcription ElevenLabs Scribe (horodatage par mot).
 pub async fn transcribe(core: &Core, path: &Path) -> AppResult<Transcript> {
+    crate::free::guard(core, "ElevenLabs Scribe")?;
     let key = any_key(core)?;
     let bytes = tokio::fs::read(path).await?;
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "audio.wav".into());
@@ -506,5 +538,13 @@ mod tests {
         assert!(!usable(&acc("exhausted", 10_000, 10_000, Some(2_000)), 500, ts));
         assert!(usable(&acc("exhausted", 10_000, 10_000, Some(500)), 500, ts));
         assert!(!usable(&acc("blocked", 0, 10_000, None), 1, ts));
+    }
+
+    #[test]
+    fn free_mode_needs_fresh_credits() {
+        assert_eq!(unverified(&acc("ok", 9_000, 10_000, None)), None);
+        assert!(unverified(&acc("ok", 0, 0, None)).is_some());
+        let restricted = ElevenAccount { last_error: Some("Crédits inconnus".into()), ..acc("ok", 0, 10_000, None) };
+        assert!(unverified(&restricted).is_some());
     }
 }

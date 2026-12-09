@@ -171,6 +171,7 @@ pub async fn list_models(core: &Core, purpose: &str) -> AppResult<Vec<ModelInfo>
 
 /// Image via Gemini Image (generateContent) ou Imagen (predict).
 pub async fn generate_image(core: &Core, model: &str, prompt: &str, aspect: &str) -> AppResult<Vec<u8>> {
+    crate::free::guard(core, "Gemini Image / Imagen")?;
     let key = key(core)?;
     let m = model_path(model);
     let b64 = if m.starts_with("imagen") {
@@ -242,6 +243,7 @@ pub async fn veo_generate(
     dest: &Path,
     cancel: &CancellationToken,
 ) -> AppResult<()> {
+    crate::free::guard(core, "Google Veo")?;
     let key = key(core)?;
     let m = model_path(model);
     let mut params = json!({

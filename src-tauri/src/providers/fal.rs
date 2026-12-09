@@ -61,6 +61,7 @@ pub fn find_media_url(v: &Value) -> Option<String> {
 }
 
 pub async fn run(core: &Core, model: &str, input: &Value, cancel: &CancellationToken) -> AppResult<Value> {
+    crate::free::guard(core, "fal.ai")?;
     let key = core.require_secret("fal", "fal.ai")?;
     let auth = format!("Key {key}");
     let model = model.trim().trim_matches('/');

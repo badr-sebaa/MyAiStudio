@@ -35,6 +35,9 @@ const H = 3600;
 // manual (démarrage automatique coupé), notinstalled, installerror, intel, error, remote.
 const vsState = (typeof location !== "undefined" && new URLSearchParams(location.search).get("vs")) || "ready";
 
+// Mode gratuit : « ?free=off » montre des réglages payants, mode gratuit coupé.
+const paidDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("free") === "off";
+
 /** Médias de démonstration (servis uniquement par les scripts de capture d'écran). */
 const DEMO = "https://demo.myiastudio.local";
 
@@ -46,12 +49,12 @@ const settings: AppSettings = {
   durationSec: 45,
   fps: 30,
   analysis: { provider: "gemini", model: "gemini-flash-latest" },
-  script: { provider: "anthropic", model: "claude-sonnet-5-5" },
-  metadata: { provider: "anthropic", model: "claude-sonnet-5-5" },
-  transcription: "openai",
+  script: paidDemo ? { provider: "anthropic", model: "claude-sonnet-5-5" } : { provider: "gemini", model: "gemini-flash-latest" },
+  metadata: paidDemo ? { provider: "anthropic", model: "claude-sonnet-5-5" } : { provider: "gemini", model: "gemini-flash-latest" },
+  transcription: paidDemo ? "openai" : "gemini",
   visuals: {
-    provider: "gemini_image",
-    model: "gemini-2.5-flash-image",
+    provider: paidDemo ? "gemini_image" : "pexels",
+    model: paidDemo ? "gemini-2.5-flash-image" : "",
     styleSuffix: "cinematic lighting, highly detailed, vertical composition",
     negativePrompt: "text, watermark, logo, subtitles, blurry, distorted",
     veoResolution: "720p",
@@ -115,7 +118,18 @@ const settings: AppSettings = {
   },
   oauth: { googleClientId: "1234-demo.apps.googleusercontent.com", tiktokClientKey: "awdemo7k2x9p", metaAppId: "", metaConfigId: "" },
   minimizeToTray: true,
+  freeOnly: !paidDemo,
 };
+
+/** Même règle que `free.rs` : chaque choix payant cède la place à un choix gratuit. */
+function makeFree(s: AppSettings) {
+  for (const k of ["script", "metadata", "analysis"] as const) if (s[k].provider !== "gemini") s[k] = { provider: "gemini", model: "gemini-flash-latest" };
+  if (!["gemini", "voicestudio", "none"].includes(s.transcription)) s.transcription = "gemini";
+  if (!["pexels", "local"].includes(s.visuals.provider)) s.visuals = { ...s.visuals, provider: "pexels", model: "" };
+  if (!["elevenlabs", "voicestudio"].includes(s.voice.provider))
+    s.voice = { ...s.voice, provider: "elevenlabs", modelId: "eleven_multilingual_v2", voiceId: "JBFqnCBsd6RMkjVDRZzb", voiceName: "George", speed: 1.05 };
+  if (!["alignment", "voicestudio"].includes(s.subtitles.source)) s.subtitles = { ...s.subtitles, source: "alignment" };
+}
 
 const STEPS: Step["step"][] = ["script", "voice", "visuals", "subtitles", "render"];
 
@@ -637,6 +651,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       return delay(settings);
     case "save_settings":
       Object.assign(settings, args.settings);
+      if (settings.freeOnly) makeFree(settings);
       return delay(settings);
 
     // Studio

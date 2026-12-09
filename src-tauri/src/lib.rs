@@ -4,6 +4,7 @@
 mod commands;
 mod db;
 mod error;
+mod free;
 mod media;
 mod models;
 mod pipeline;

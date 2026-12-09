@@ -2,20 +2,26 @@
 
 import type { Platform, PostStatus, Step } from "./types";
 
+// « paid » : facturé à l'usage (crédits d'API). Jamais utilisé en mode gratuit.
 export const TEXT_PROVIDERS = [
-  { id: "anthropic", label: "Claude (Anthropic)" },
-  { id: "openai", label: "GPT (OpenAI)" },
-  { id: "gemini", label: "Gemini (Google)" },
+  { id: "anthropic", label: "Claude (Anthropic)", paid: true },
+  { id: "openai", label: "GPT (OpenAI)", paid: true },
+  { id: "gemini", label: "Gemini (Google)", paid: false },
 ];
 
 export const VISUAL_PROVIDERS = [
-  { id: "gemini_image", label: "Images IA animées — Gemini", short: "Images IA Gemini", needs: "gemini" },
-  { id: "openai_image", label: "Images IA animées — OpenAI", short: "Images IA OpenAI", needs: "openai" },
-  { id: "veo", label: "Vidéo IA — Google Veo", short: "Vidéo IA Veo", needs: "gemini" },
-  { id: "fal", label: "Vidéo IA — fal.ai (Kling, Seedance…)", short: "Vidéo IA fal.ai", needs: "fal" },
-  { id: "pexels", label: "Vidéos libres de droits — Pexels", short: "Vidéos Pexels", needs: "pexels" },
-  { id: "local", label: "Mes propres vidéos et images", short: "Mes médias", needs: null },
+  { id: "gemini_image", label: "Images IA animées — Gemini", short: "Images IA Gemini", needs: "gemini", paid: true },
+  { id: "openai_image", label: "Images IA animées — OpenAI", short: "Images IA OpenAI", needs: "openai", paid: true },
+  { id: "veo", label: "Vidéo IA — Google Veo", short: "Vidéo IA Veo", needs: "gemini", paid: true },
+  { id: "fal", label: "Vidéo IA — fal.ai (Kling, Seedance…)", short: "Vidéo IA fal.ai", needs: "fal", paid: true },
+  { id: "pexels", label: "Vidéos libres de droits — Pexels", short: "Vidéos Pexels", needs: "pexels", paid: false },
+  { id: "local", label: "Mes propres vidéos et images", short: "Mes médias", needs: null, paid: false },
 ];
+
+/** Option de liste : un service payant est signalé, et désactivé en mode gratuit. */
+export function costOption(value: string, label: string, paid: boolean, freeOnly: boolean) {
+  return { value, label: paid ? `${label} · payant` : label, disabled: paid && freeOnly };
+}
 
 export const FORMAT_SHORT: Record<string, string> = {
   "9:16": "Vertical 9:16",
