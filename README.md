@@ -11,11 +11,14 @@ Tu décris ta vidéo dans un chat, en joignant si tu veux des vidéos ou des pho
 
 Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** clés API.
 
+Le **mode gratuit**, activé au départ, n'utilise que des services gratuits ou inclus dans tes forfaits : rien n'est facturé à l'usage. Voir [Mode gratuit](#mode-gratuit).
+
 ---
 
 ## Sommaire
 
 - [L'application en bref](#lapplication-en-bref)
+- [Mode gratuit](#mode-gratuit)
 - [Installation](#installation)
 - [Premier démarrage](#premier-démarrage)
 - [Créer une vidéo](#créer-une-vidéo)
@@ -36,7 +39,7 @@ Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** cl
 | **Dashboard** | Les vidéos approuvées après l'aperçu, avec leur description, leurs hashtags et leur état sur chaque réseau. Le bouton **Publier** les envoie ou les programme. |
 | **YouTube, TikTok, Instagram** | Une page par réseau, en trois étapes : les clés API de ton application développeur (avec le guide pour les obtenir), ton compte, puis les publications à venir et passées. |
 | **VoiceStudio** | Tout VoiceStudio, utilisable seul, sans projet vidéo : faire lire un texte, cloner ou concevoir une voix, fabriquer un livre audio, doubler une vidéo, transcrire, changer de voix, créer des effets sonores, nettoyer un enregistrement et comparer deux voix. Voir [L'onglet VoiceStudio](#longlet-voicestudio). |
-| **Paramètres** | Pour chaque étape (voix, vidéo, sous-titres, script et idée de vidéo) : le choix de l'IA et du modèle. Une clé API n'est demandée que si l'IA choisie en a besoin. Le reste est rangé dans **Plus de réglages**. |
+| **Paramètres** | Tout en haut, l'interrupteur **Mode gratuit**. Puis, pour chaque étape (voix, vidéo, sous-titres, script et idée de vidéo) : le choix de l'IA et du modèle. Une clé API n'est demandée que si l'IA choisie en a besoin. Le reste est rangé dans **Plus de réglages**. |
 
 ### L'IA du chat
 - Elle propose un plan complet : titre, scènes (narration, visuel, texte à l'écran), format, durée et langue.
@@ -54,12 +57,14 @@ Pas de serveur ni d'abonnement MyIAStudio : tout tourne en local avec **tes** cl
 | Vidéo | Images IA animées (Gemini / Imagen, OpenAI), vidéos IA (Google Veo, fal.ai : Kling, Hailuo, Seedance, Wan...), vidéos libres de droits Pexels, ou tes propres fichiers |
 | Sous-titres | Mot à mot, synchronisés sur la voix (gratuit), ou transcrits par OpenAI Whisper, ElevenLabs Scribe ou VoiceStudio (sur ton ordinateur) |
 
+En [mode gratuit](#mode-gratuit), activé au départ, seuls les choix gratuits ou inclus dans un forfait sont possibles.
+
 ### Montage
 - FFmpeg assemble les scènes : effet Ken Burns sur les images, voix, musique de fond optionnelle et sous-titres gravés (mot prononcé surligné).
 - Formats : 9:16 (Shorts, TikTok, Reels), 16:9 ou 1:1.
 
 ### L'onglet VoiceStudio
-Il reprend l'organisation de l'application VoiceStudio et s'utilise seul, sans projet vidéo. VoiceStudio doit être installé et lancé : voir [Voix](#2-voix).
+Il reprend l'organisation de l'application VoiceStudio et s'utilise seul, sans projet vidéo. Pas encore installé ? L'onglet propose de l'installer en un clic. Ensuite, MyIAStudio le démarre tout seul quand tu ouvres l'onglet : voir [Voix](#2-voix).
 
 | Rubrique | Ce qu'elle fait |
 |---|---|
@@ -82,6 +87,35 @@ Il reprend l'organisation de l'application VoiceStudio et s'utilise seul, sans p
 - **Effets sonores** : il faut une carte graphique NVIDIA et le modèle d'effets sonores installé dans VoiceStudio.
 - **Garder la façon de parler** (changeur de voix, toujours actif pour une vidéo) : il faut le moteur CosyVoice installé dans VoiceStudio.
 - **Traduction des doublages** : « IA de MyIAStudio » utilise l'IA choisie pour le script, donc sa clé API. « VoiceStudio » traduit sur ton ordinateur.
+
+---
+
+## Mode gratuit
+
+Activé au départ, tout en haut des **Paramètres**. MyIAStudio n'utilise alors que des services gratuits ou inclus dans tes forfaits : aucun service facturé à l'usage (crédits d'API) n'est appelé.
+
+| Étape | En mode gratuit |
+|---|---|
+| Script et idée de vidéo | Gemini, gratuit avec une clé Google AI Studio (voir plus bas) |
+| Voix | VoiceStudio (gratuit, sur ton ordinateur) ou ElevenLabs, sans jamais dépasser les crédits de ton forfait |
+| Vidéo | Vidéos Pexels (gratuites) ou tes propres vidéos et images |
+| Sous-titres | Synchronisés sur la voix |
+| Analyse des exemples | Gemini, ou VoiceStudio pour transcrire le son |
+
+Jamais appelés : Claude, GPT, la voix et la transcription d'OpenAI (Whisper), les images IA (OpenAI, Gemini, Imagen), les vidéos IA (Veo, fal.ai) et ElevenLabs Scribe.
+
+- **Double sécurité** : dans les Paramètres, les options payantes sont marquées « payant » et grisées. Et si un projet garde un ancien réglage payant, MyIAStudio ne l'appelle pas : il passe à une option gratuite en l'écrivant dans le journal de la vidéo, ou s'arrête et t'indique quoi choisir (pour la voix, il ne change jamais de voix sans toi).
+- **ElevenLabs** : avant chaque voix, MyIAStudio relit les crédits restants du compte et ne les dépasse jamais. Un compte dont les crédits ne peuvent pas être lus n'est pas utilisé. Dans ElevenLabs, laisse aussi la recharge automatique (« Auto Top Up ») désactivée : sans elle, l'utilisation s'arrête à 0 crédit au lieu d'être facturée.
+- **Gemini** : crée la clé sur https://aistudio.google.com/apikey, dans un projet **sans facturation** (c'est le cas tant que tu n'actives pas la facturation dans AI Studio). Au-delà du quota gratuit, Google refuse la demande au lieu de la facturer : réessaie plus tard. Les images IA de Gemini et Veo ne font pas partie de l'offre gratuite.
+- **Couper le mode gratuit** : décoche l'interrupteur, puis confirme. Les options marquées « payant » deviennent possibles et sont facturées à l'usage par leur fournisseur.
+
+### Mon abonnement Claude Pro
+Claude Pro s'utilise sur claude.ai, dans les applications Claude et dans Claude Code. Anthropic ne permet pas à une autre application, comme MyIAStudio, de se servir de ton abonnement : il faut une clé API. Or l'API Claude est facturée à part, à l'usage, même avec Pro, car le forfait Pro n'inclut aucun crédit d'API. Le mode gratuit n'appelle donc jamais Claude.
+
+Astuce : écris ton script avec Claude sur claude.ai, puis colle-le dans le chat du Studio. L'IA garde ta narration mot pour mot : elle la découpe en scènes, puis ajoute les visuels, le texte à l'écran, la description et les hashtags.
+
+### Claude et la vidéo
+Claude écrit le script, mais il n'a pas de modèle qui fabrique des images ou des vidéos : il n'est donc pas proposé dans la ligne **Vidéo**. Claude Motion (en bêta, forfaits Team et Enterprise) anime du texte et des graphiques avec du code dans une conversation Claude, puis exporte une vidéo MP4. Il s'utilise dans l'application Claude, pas depuis une autre application.
 
 ---
 
@@ -121,29 +155,35 @@ xattr -cr /Applications/MyIAStudio.app
 Compte environ 10 minutes, hors publication. Tout se règle dans **Paramètres** : la roue dentée en bas du Studio.
 
 ### 1. Script et idée de vidéo
-Choisis Claude, GPT ou Gemini, puis colle la clé API demandée.
+En [mode gratuit](#mode-gratuit), activé au départ, c'est **Gemini** : crée une clé sur https://aistudio.google.com/apikey, puis colle-la. Mode gratuit coupé, tu peux aussi choisir Claude ou GPT.
 
-> ⚠️ Un abonnement ChatGPT Plus, Claude Pro ou Gemini Advanced **ne fonctionne pas** ici. Il faut une **clé API**, facturée à l'usage. Pour le texte, une vidéo coûte en général quelques centimes.
+> ⚠️ Un abonnement ChatGPT Plus, Claude Pro ou Gemini Advanced **ne fonctionne pas** ici : il faut une **clé API**. Celles de Claude et de GPT sont facturées à l'usage (pour le texte, une vidéo coûte en général quelques centimes). Celle de Gemini a une offre gratuite.
 
-| Fournisseur | Sert à | Où obtenir la clé |
-|---|---|---|
-| Anthropic (Claude) | Chat et scripts | https://console.anthropic.com/settings/keys |
-| OpenAI (GPT) | Chat et scripts, voix, images IA, transcription Whisper | https://platform.openai.com/api-keys |
-| Google Gemini | Chat et scripts, analyse des vidéos d'exemple, images, vidéos Veo. Offre gratuite limitée | https://aistudio.google.com/apikey |
-| fal.ai | Vidéos IA (Kling, Hailuo, Seedance, Wan...) et images Flux | https://fal.ai/dashboard/keys |
-| Pexels | Vidéos réelles libres de droits (gratuit) | https://www.pexels.com/api/ |
+| Fournisseur | Sert à | Prix | Où obtenir la clé |
+|---|---|---|---|
+| Google Gemini | Chat et scripts, analyse des vidéos d'exemple, images IA, vidéos Veo | Texte et analyse : gratuits dans un projet sans facturation. Images et Veo : payants | https://aistudio.google.com/apikey |
+| Pexels | Vidéos réelles libres de droits | Gratuit | https://www.pexels.com/api/ |
+| Anthropic (Claude) | Chat et scripts | Payant à l'usage | https://console.anthropic.com/settings/keys |
+| OpenAI (GPT) | Chat et scripts, voix, images IA, transcription Whisper | Payant à l'usage | https://platform.openai.com/api-keys |
+| fal.ai | Vidéos IA (Kling, Hailuo, Seedance, Wan...) et images Flux | Payant à l'usage | https://fal.ai/dashboard/keys |
 
 - **Gemini** est le plus polyvalent : il a une offre gratuite et regarde les vidéos d'exemple.
 - Chaque clé est vérifiée dès qu'elle est enregistrée.
 
 ### 2. Voix
-- **ElevenLabs** : crée une clé sur https://elevenlabs.io/app/settings/api-keys avec les accès **Text to Speech**, **Voices (lecture)** et **User (lecture)**. Ajoute **Speech to Text** si tu utilises Scribe pour les sous-titres. Colle-la dans la ligne **Voix**, puis choisis ta voix et écoute-la avec ▶.
+- **ElevenLabs** : crée une clé sur https://elevenlabs.io/app/settings/api-keys avec les accès **Text to Speech**, **Voices (lecture)** et **User (lecture)**. Ajoute **Speech to Text** si tu utilises Scribe pour les sous-titres. Colle-la dans la ligne **Voix**, puis choisis ta voix et écoute-la avec ▶ (l'écoute ne consomme pas de crédits). En mode gratuit, MyIAStudio ne dépasse jamais les crédits de ton forfait.
 - **Ajouter un compte de secours** enchaîne plusieurs comptes : quand l'un n'a plus de crédits, le suivant prend le relais tout seul.
-- **OpenAI** : la même clé que pour GPT. Les sous-titres sont alors synchronisés grâce à Whisper.
-- **VoiceStudio** : gratuit et sans clé, les voix sont fabriquées sur ton ordinateur.
-  1. Installe l'application depuis https://voicestudio.sh/fr/ et ouvre-la. Au premier lancement, elle télécharge son modèle de voix.
-  2. Dans **Paramètres → Voix**, choisis **VoiceStudio** : MyIAStudio la trouve tout seul et affiche « VoiceStudio prêt ».
-  3. Choisis le moteur et la voix, puis écoute un essai avec ▶.
+- **OpenAI** (payant à l'usage, mode gratuit coupé seulement) : la même clé que pour GPT. Les sous-titres sont alors synchronisés grâce à Whisper.
+- **VoiceStudio** : gratuit et sans clé, les voix sont fabriquées sur ton ordinateur (Windows, Linux, ou Mac avec puce Apple).
+  1. Dans **Paramètres → Voix**, choisis **VoiceStudio**, puis clique sur **Installer VoiceStudio** (le même bouton est dans l'onglet VoiceStudio). MyIAStudio télécharge la dernière version officielle sur GitHub (environ 200 Mo), vérifie son empreinte, puis l'installe :
+     - Mac : dans Applications ;
+     - Windows : pour ton compte seulement, sans droits administrateur ;
+     - Linux : dans `~/.local/bin`.
+  2. La fenêtre de VoiceStudio s'ouvre : termine sa configuration, une seule fois (ses options et un moteur de voix à télécharger).
+  3. C'est tout : quand MyIAStudio a besoin d'une voix, il démarre VoiceStudio tout seul, en arrière-plan et sans fenêtre. « VoiceStudio prêt » s'affiche. VoiceStudio s'arrête de lui-même après 10 minutes sans travail.
+  4. Choisis le moteur et la voix, puis écoute un essai avec ▶.
+
+  Déjà installé depuis https://voicestudio.sh/fr/ ? MyIAStudio le trouve tout seul. Les mises à jour se font dans VoiceStudio lui-même. Sur un Mac Intel, VoiceStudio ne sait pas fabriquer les voix : garde ElevenLabs ou OpenAI.
 
   Les boutons sous la ligne Voix donnent accès au reste :
   - **Cloner une voix** : 10 à 30 secondes d'enregistrement (audio ou vidéo), une seule personne qui parle, sans musique. Uniquement ta voix, ou celle d'une personne qui a donné son accord.
@@ -153,6 +193,7 @@ Choisis Claude, GPT ou Gemini, puis colle la clé API demandée.
 
   Dans **Plus de réglages** :
   - la vitesse de lecture ;
+  - **Démarrer VoiceStudio tout seul** (activé au départ) : décoche-le pour le démarrer toi-même avec le bouton **Démarrer VoiceStudio** ;
   - la **voix de secours ElevenLabs** : si VoiceStudio n'est pas lancé au moment de générer, elle lit toute la vidéo, pour ne jamais mélanger deux voix ;
   - l'adresse et la clé d'accès, seulement si VoiceStudio tourne sur un autre ordinateur.
 
@@ -161,7 +202,7 @@ Choisis Claude, GPT ou Gemini, puis colle la clé API demandée.
 > ⚠️ **À savoir sur les comptes gratuits.** ElevenLabs interdit de créer plusieurs comptes gratuits pour cumuler les crédits. Ses systèmes détectent cet usage (« unusual activity ») et peuvent couper l'offre gratuite de tous les comptes concernés. L'offre gratuite est aussi réservée à un usage **non commercial** et demande de citer ElevenLabs. Pour des vidéos monétisées, prends un abonnement payant. Le multi-comptes sert alors à enchaîner plusieurs comptes payants, ou des comptes prêtés par des amis.
 
 ### 3. Vidéo
-Commence avec les **images IA animées** (Gemini ou OpenAI) : les vidéos IA (Veo, Kling...) coûtent nettement plus cher. Pexels est gratuit.
+En mode gratuit : **Pexels** (clé gratuite sur https://www.pexels.com/api/) ou tes propres vidéos et images. Mode gratuit coupé, commence avec les **images IA animées** (Gemini ou OpenAI) : les vidéos IA (Veo, Kling...) coûtent nettement plus cher. Claude n'est pas proposé ici : voir [Claude et la vidéo](#claude-et-la-vidéo).
 
 ### 4. FFmpeg
 - Windows et macOS : FFmpeg est déjà inclus.
@@ -331,7 +372,8 @@ src/                     Interface React
 src-tauri/src/
   commands/              Commandes appelées par l'interface
   pipeline/              Chat du Studio (plan, description, hashtags) → voix → visuels → sous-titres → montage
-  providers/             Claude, GPT, Gemini, ElevenLabs (multi-comptes), voix OpenAI, VoiceStudio (local), fal.ai, Pexels, visuels
+  providers/             Claude, GPT, Gemini, ElevenLabs (multi-comptes), voix OpenAI, VoiceStudio (local, installation
+                         et démarrage automatique dans voicestudio/app.rs), fal.ai, Pexels, visuels
   media/                 FFmpeg (détection, téléchargement, Ken Burns) et sous-titres ASS
   social/                OAuth, YouTube, TikTok, Instagram, planificateur des publications
   db.rs, models.rs       Base SQLite
@@ -361,7 +403,8 @@ Sur un dépôt privé, les minutes GitHub Actions sont limitées par mois, et le
 - **Clés et jetons** : ils sont chiffrés (AES-256-GCM).
   - Sous Windows, la clé de chiffrement est rangée dans le Gestionnaire d'identification.
   - Ailleurs, elle est dans un fichier protégé du dossier de données.
-- **Réseau** : aucune télémétrie. Les requêtes partent directement vers les services que tu as configurés : fournisseurs d'IA, ElevenLabs, Pexels, YouTube, TikTok, Meta. Les échanges avec VoiceStudio restent sur ton ordinateur (adresse locale), sauf si tu indiques l'adresse d'un autre ordinateur.
+- **Offre gratuite de Gemini** : Google peut utiliser tes demandes et ses réponses pour améliorer ses produits, et des personnes peuvent les relire. N'y mets rien de confidentiel.
+- **Réseau** : aucune télémétrie. Les requêtes partent directement vers les services que tu as configurés : fournisseurs d'IA, ElevenLabs, Pexels, YouTube, TikTok, Meta. Les échanges avec VoiceStudio restent sur ton ordinateur (adresse locale), sauf si tu indiques l'adresse d'un autre ordinateur. L'installation de VoiceStudio télécharge ses fichiers officiels sur GitHub (`api.github.com`, `github.com`).
 
 ---
 
@@ -377,7 +420,10 @@ Sur un dépôt privé, les minutes GitHub Actions sont limitées par mois, et le
 | TikTok : vidéo visible par toi seul | Application non auditée : voir [TikTok](#tiktok). |
 | Instagram : « aucun compte professionnel trouvé » | Passe le compte en professionnel, relie-le à une Page Facebook et coche cette Page pendant la connexion. |
 | ElevenLabs : « unusual activity » | Offre gratuite bloquée par ElevenLabs : utilise un compte payant. |
-| VoiceStudio : « n'est pas lancé » | Ouvre l'application VoiceStudio et attends la fin de son démarrage. S'il tourne sur un autre ordinateur, indique son adresse dans Paramètres → Voix → Plus de réglages. |
+| VoiceStudio : « n'est pas lancé » | Clique sur **Démarrer VoiceStudio**, ou active « Démarrer VoiceStudio tout seul » dans Paramètres → Voix → Plus de réglages. S'il ne démarre toujours pas, clique sur **Ouvrir VoiceStudio** : sa fenêtre montre ce qui bloque. S'il tourne sur un autre ordinateur, indique son adresse dans Plus de réglages. |
+| VoiceStudio : « Termine la configuration » | Clique sur **Ouvrir VoiceStudio** et termine sa configuration dans sa fenêtre (une seule fois). |
+| VoiceStudio : installation impossible | Vérifie ta connexion à Internet, puis clique sur **Réessayer l'installation**. Si GitHub refuse (trop de demandes), réessaie un peu plus tard, ou installe-le depuis https://voicestudio.sh/fr/ : MyIAStudio le trouve tout seul. |
+| VoiceStudio sur un Mac Intel | VoiceStudio demande une puce Apple pour fabriquer les voix. Utilise ElevenLabs ou OpenAI, ou un VoiceStudio lancé sur un autre ordinateur (son adresse dans Plus de réglages). |
 | VoiceStudio : sous-titres impossibles | Installe un modèle de transcription dans la bibliothèque de modèles de VoiceStudio, ou choisis « Synchronisés sur la voix ». |
 | VoiceStudio : effets sonores indisponibles | Ils demandent une carte graphique NVIDIA. Installe le modèle d'effets sonores dans VoiceStudio, puis clique sur **Revérifier**. |
 | VoiceStudio : « Garder la façon de parler » refusé | Installe le moteur CosyVoice dans VoiceStudio. Sans lui, décoche l'option (impossible pour une vidéo). |

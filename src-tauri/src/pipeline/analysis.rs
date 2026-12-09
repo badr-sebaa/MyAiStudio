@@ -15,9 +15,11 @@ use std::path::Path;
 
 /// Service de transcription utilisable : celui des réglages s'il a une clé, sinon le premier
 /// service configuré (OpenAI, Gemini, ElevenLabs, puis VoiceStudio si c'est la voix choisie).
-/// Le réglage n'est plus affiché dans l'interface.
+/// En mode gratuit : Gemini ou VoiceStudio seulement. Le réglage n'est plus affiché dans l'interface.
 fn transcription_provider(core: &Core, preferred: &str) -> String {
+    let free = crate::free::active(core);
     let has = |p: &str| match p {
+        _ if free && !crate::free::transcription_ok(p) => false,
         "elevenlabs" => elevenlabs::any_key(core).is_ok(),
         "openai" | "gemini" => core.secret(p).is_some(),
         "voicestudio" => core.settings().voice.provider == "voicestudio",
@@ -26,7 +28,8 @@ fn transcription_provider(core: &Core, preferred: &str) -> String {
     if has(preferred) {
         return preferred.to_string();
     }
-    ["openai", "gemini", "elevenlabs", "voicestudio"].into_iter().find(|p| has(p)).unwrap_or(preferred).to_string()
+    let last = if free && !crate::free::transcription_ok(preferred) { "none" } else { preferred };
+    ["openai", "gemini", "elevenlabs", "voicestudio"].into_iter().find(|p| has(p)).unwrap_or(last).to_string()
 }
 
 async fn transcribe(core: &Core, audio: &Path, provider: &str) -> Option<String> {

@@ -6,7 +6,9 @@
 //!
 //! L'onglet VoiceStudio (usage seul, hors vidéo) s'appuie aussi sur `tools` (synthèse libre,
 //! historique, outils), `jobs` (travaux longs suivis en direct) et `dub` (doublage d'une vidéo).
+//! `app` installe l'application et la démarre toute seule, en arrière-plan, quand il le faut.
 
+pub mod app;
 pub mod dub;
 pub mod jobs;
 pub mod tools;
@@ -27,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 pub const DEFAULT_URL: &str = "http://127.0.0.1:3900";
 /// Clé d'accès, seulement pour un VoiceStudio installé sur un autre ordinateur.
@@ -67,10 +69,15 @@ impl Conn {
         Conn { base: normalize_url(url), key: key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) }
     }
 
+    /// Adresse par défaut (VoiceStudio sur cet ordinateur, port habituel).
+    fn is_default(&self) -> bool {
+        self.base == DEFAULT_URL || self.base == "http://localhost:3900"
+    }
+
     /// Adresses à essayer : celle des réglages, puis, pour l'adresse par défaut, les ports de secours.
     fn candidates(&self) -> Vec<Conn> {
         let mut out = vec![self.clone()];
-        if self.base == DEFAULT_URL || self.base == "http://localhost:3900" {
+        if self.is_default() {
             for p in &PORTS[1..] {
                 out.push(Conn { base: format!("http://127.0.0.1:{p}"), key: self.key.clone() });
             }
@@ -175,7 +182,7 @@ async fn json_of(resp: reqwest::Response) -> AppResult<Value> {
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// ready | starting | offline | error
+    /// ready | starting | setup (première configuration à faire dans VoiceStudio) | offline | error
     pub state: String,
     pub url: String,
     pub version: Option<String>,
@@ -184,6 +191,8 @@ pub struct Status {
     /// Matériel utilisé (cuda, mps, cpu...).
     pub device: Option<String>,
     pub message: Option<String>,
+    /// L'application sur cet ordinateur (installée, démarrage automatique…). Absent pour un VoiceStudio distant.
+    pub app: Option<app::AppInfo>,
 }
 
 /// Interroge `/health` d'une adresse.
@@ -255,19 +264,100 @@ pub fn conn(core: &Core) -> Conn {
     Conn::new(&core.settings().voicestudio.url, core.secret(SECRET))
 }
 
+/// Adresse et état de VoiceStudio. Sur cet ordinateur : essaie d'abord l'adresse publiée par
+/// l'application, et la démarre en arrière-plan si elle est installée mais pas lancée.
+pub async fn locate(core: &Core) -> (Conn, Status) {
+    let base = conn(core);
+    if !base.is_local() {
+        return find(&core.http, &base).await;
+    }
+    let host = app::Host::current();
+    let record = app::read_discovery(&host);
+    let running = app::running_stage(record.as_ref());
+    // Port réellement pris par l'application (4900… si 3900 est occupé).
+    let published = record
+        .as_ref()
+        .filter(|_| running.is_some() && base.is_default())
+        .map(|d| Conn { base: normalize_url(&d.url), key: base.key.clone() })
+        .filter(|c| !base.candidates().contains(c));
+    let mut found = None;
+    if let Some(c) = published {
+        let st = probe(&client(&core.http, &c), &c).await;
+        if st.state != "offline" {
+            found = Some((c, st));
+        }
+    }
+    let (c, mut st) = match found {
+        Some(f) => f,
+        None => find(&core.http, &base).await,
+    };
+    let unsupported = app::unsupported(&host.os, &host.arch);
+    let installed = if unsupported.is_none() { app::find_app(&host) } else { None };
+    let info = app::AppInfo {
+        installed: installed.is_some(),
+        unsupported,
+        auto_start: core.settings().voicestudio.auto_start,
+        installing: app::installing(),
+    };
+    if st.state == "ready" {
+        app::forget_launch();
+    } else {
+        let verdict = app::decide(&st.state, &info, running.as_deref(), app::last_launch(), SystemTime::now());
+        if let Some((state, message)) = verdict.state {
+            st.state = state;
+            st.message = Some(message);
+        }
+        if let (true, Some(path)) = (verdict.launch, installed) {
+            if let Err(e) = app::launch(&host, &path, true, false) {
+                st.state = "error".into();
+                st.message = Some(e.to_string());
+            }
+        }
+    }
+    st.app = Some(info);
+    (c, st)
+}
+
 pub async fn status(core: &Core) -> Status {
-    find(&core.http, &conn(core)).await.1
+    locate(core).await.1
+}
+
+/// Ouvre l'application VoiceStudio : avec sa fenêtre (configuration, réglages), ou en arrière-plan.
+pub fn open_app(window: bool) -> AppResult<()> {
+    let host = app::Host::current();
+    if let Some(why) = app::unsupported(&host.os, &host.arch) {
+        bail!("{why}");
+    }
+    let Some(path) = app::find_app(&host) else {
+        bail!("VoiceStudio n'est pas installé sur cet ordinateur.");
+    };
+    app::launch(&host, &path, !window, true)?;
+    Ok(())
 }
 
 /// Message à afficher quand VoiceStudio n'est pas utilisable.
 pub fn unavailable_message(st: &Status) -> String {
+    let app = st.app.as_ref();
     match st.state.as_str() {
-        "offline" => format!(
-            "VoiceStudio n'est pas lancé ({}). Ouvre l'application VoiceStudio sur ton ordinateur, puis réessaie. \
-             Pas encore installé ? Il est gratuit : voicestudio.sh",
-            st.url
-        ),
+        "offline" => match app {
+            Some(a) if a.unsupported.is_some() => a.unsupported.clone().unwrap_or_default(),
+            Some(a) if !a.installed => {
+                "VoiceStudio n'est pas installé sur cet ordinateur. Installe-le en un clic dans « Paramètres → Voix » (il est gratuit).".into()
+            }
+            Some(a) if !a.auto_start => {
+                "VoiceStudio n'est pas lancé. Démarre-le dans « Paramètres → Voix », ou active « Démarrer VoiceStudio tout seul ».".into()
+            }
+            Some(_) => st.message.clone().unwrap_or_else(|| "VoiceStudio ne démarre pas.".into()),
+            None => format!(
+                "VoiceStudio n'est pas lancé ({}). Ouvre l'application VoiceStudio sur ton ordinateur, puis réessaie. \
+                 Pas encore installé ? Il est gratuit : voicestudio.sh",
+                st.url
+            ),
+        },
         "starting" => "VoiceStudio est encore en train de démarrer. Réessaie dans un instant.".into(),
+        "setup" => "VoiceStudio n'est pas encore configuré : ouvre-le une fois (« Paramètres → Voix » → « Ouvrir VoiceStudio ») \
+                    pour choisir ses options et télécharger un moteur de voix."
+            .into(),
         _ => st.message.clone().unwrap_or_else(|| "VoiceStudio ne répond pas correctement.".into()),
     }
 }
@@ -278,10 +368,9 @@ pub async fn connect(
     wait: Duration,
     mut on_wait: impl FnMut(&str),
 ) -> Result<(reqwest::Client, Conn), Status> {
-    let base = conn(core);
     let start = std::time::Instant::now();
     loop {
-        let (c, st) = find(&core.http, &base).await;
+        let (c, st) = locate(core).await;
         match st.state.as_str() {
             "ready" => return Ok((client(&core.http, &c), c)),
             "starting" if start.elapsed() < wait => {
@@ -293,9 +382,10 @@ pub async fn connect(
     }
 }
 
-/// Connexion immédiate (commandes de l'interface) : erreur claire si VoiceStudio n'est pas prêt.
+/// Connexion pour les commandes de l'interface. VoiceStudio peut s'être arrêté tout seul après
+/// 10 minutes sans usage : on le relance et on patiente un peu. Sinon, erreur claire.
 async fn ready(core: &Core) -> AppResult<(reqwest::Client, Conn)> {
-    connect(core, Duration::ZERO, |_| {}).await.map_err(|st| AppError::Msg(unavailable_message(&st)))
+    connect(core, Duration::from_secs(90), |_| {}).await.map_err(|st| AppError::Msg(unavailable_message(&st)))
 }
 
 // ───────────────────────────── Voix off ─────────────────────────────
@@ -475,7 +565,7 @@ pub fn parse_profiles(v: &Value) -> Vec<Voice> {
 
 /// État, moteurs et voix. Ne renvoie jamais d'erreur : l'interface affiche l'état.
 pub async fn catalog(core: &Core) -> Catalog {
-    let (c, status) = find(&core.http, &conn(core)).await;
+    let (c, status) = locate(core).await;
     let mut cat = Catalog { status, engines: vec![], voices: vec![] };
     if cat.status.state != "ready" {
         return cat;

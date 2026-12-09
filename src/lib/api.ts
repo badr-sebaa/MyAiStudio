@@ -33,6 +33,7 @@ import type {
   VsSfxStatus,
   VsSpeakRequest,
   VsStatus,
+  VsInstall,
   VsTake,
   VsVoice,
 } from "./types";
@@ -115,6 +116,13 @@ export const api = {
 
   // VoiceStudio (voix gratuites sur l'ordinateur)
   vsStatus: () => call<VsStatus>("voicestudio_status"),
+  vsInstall: () => call<VsInstall>("voicestudio_install"),
+  vsInstallCancel: () => call<void>("voicestudio_install_cancel"),
+  vsInstallState: () => call<VsInstall | null>("voicestudio_install_state"),
+  /** Ouvre l'application VoiceStudio avec sa fenêtre. */
+  vsOpenApp: () => call<void>("voicestudio_open"),
+  /** Démarre VoiceStudio en arrière-plan. */
+  vsStartApp: () => call<void>("voicestudio_start"),
   vsCatalog: () => call<VsCatalog>("voicestudio_catalog"),
   vsClone: (name: string, path: string, transcript: string) => call<VsVoice>("voicestudio_clone", { name, path, transcript }),
   vsDesign: (name: string, choice: VsDesignChoice) => call<VsVoice>("voicestudio_design", { name, choice }),

@@ -5,10 +5,12 @@
 import clsx from "clsx";
 import {
   AlertTriangle,
+  AppWindow,
   BookOpen,
   ChevronRight,
   Download,
   Drama,
+  Globe,
   GraduationCap,
   Library,
   Loader2,
@@ -26,13 +28,17 @@ import {
   Trash2,
   Tv,
   Upload,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, errorText, pickFiles } from "../lib/api";
-import type { SecretInfo, VoiceSettings, VoiceStudioSettings, VsArchetype, VsArchetypePage, VsCatalog, VsEngine, VsVoice } from "../lib/types";
-import { Badge, Button, confirmAction, Field, IconButton, Input, Modal, Notice, Select, Slider, Textarea, Toggle, toast } from "./ui";
+import { useEvent } from "../lib/hooks";
+import type { SecretInfo, VoiceSettings, VoiceStudioSettings, VsArchetype, VsArchetypePage, VsCatalog, VsEngine, VsInstall, VsVoice } from "../lib/types";
+import { Badge, Button, confirmAction, Field, IconButton, Input, Modal, Notice, Progress, Select, Slider, Textarea, Toggle, toast } from "./ui";
 
 export const VS_DOWNLOAD = "https://voicestudio.sh/fr/";
+/** Avancement de l'installation de VoiceStudio, envoyé par le moteur. */
+const INSTALL_EVENT = "voicestudio-install";
 const DEFAULT_URL = "http://127.0.0.1:3900";
 export const VS_DEFAULT_LABEL = "Voix par défaut";
 
@@ -113,6 +119,7 @@ export function useVsCatalog(enabled: boolean) {
           engine: null,
           device: null,
           message: errorText(e),
+          app: null,
         },
         engines: [],
         voices: [],
@@ -128,8 +135,8 @@ export function useVsCatalog(enabled: boolean) {
   const state = catalog?.status.state;
   useEffect(() => {
     if (!enabled || !state || state === "ready") return;
-    // VoiceStudio en train de démarrer, ou pas encore ouvert : on revérifie régulièrement, sans bruit.
-    const t = setTimeout(() => void fetchCatalog(true), state === "starting" ? 3000 : 8000);
+    // VoiceStudio en train de démarrer, de se configurer, ou pas encore ouvert : on revérifie régulièrement, sans bruit.
+    const t = setTimeout(() => void fetchCatalog(true), state === "starting" || state === "setup" ? 3000 : 8000);
     return () => clearTimeout(t);
   }, [enabled, state, catalog, fetchCatalog]);
   /** Ajoute tout de suite une voix qui vient d'être créée (avant la prochaine actualisation). */
@@ -330,8 +337,88 @@ export function VsFields({ voice, catalog, onChange }: { voice: VoiceSettings; c
   );
 }
 
-/** Ligne d'état : prêt, en train de démarrer, pas lancé. */
+/** Taille en mégaoctets, pour l'avancement d'un téléchargement. */
+const megabytes = (n: number) => `${Math.round(n / 1e6).toLocaleString("fr-FR")} Mo`;
+
+const isRunning = (i: VsInstall | null) => i?.stage === "download" || i?.stage === "install";
+
+/** Installation de VoiceStudio par MyIAStudio : avancement, lancement et annulation. `onChange` : installation lancée ou terminée. */
+export function useVsInstall(onChange: () => void) {
+  const [install, setInstall] = useState<VsInstall | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** Installation terminée à l'instant : le catalogue n'a peut-être pas encore vu l'application. */
+  const [justInstalled, setJustInstalled] = useState(false);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  const last = useRef<VsInstall | null>(null);
+  // Change à chaque information sûre (événement, lancement) : une relecture partie avant est ignorée.
+  const generation = useRef(0);
+  const apply = useCallback((next: VsInstall | null) => {
+    const was = last.current;
+    last.current = next;
+    setInstall(next);
+    if (!isRunning(was) || !next || isRunning(next)) return;
+    if (next.stage === "done") {
+      toast(next.message ?? "VoiceStudio est installé.", "success");
+      setJustInstalled(true);
+    }
+    changed.current();
+  }, []);
+  const refresh = useCallback(async () => {
+    const g = generation.current;
+    const next = await api.vsInstallState().catch(() => undefined);
+    if (next !== undefined && g === generation.current) apply(next);
+  }, [apply]);
+  useEffect(() => void refresh(), [refresh]);
+  useEvent<VsInstall>(INSTALL_EVENT, (next) => {
+    generation.current++;
+    apply(next);
+  });
+  const running = isRunning(install);
+  useEffect(() => {
+    if (!running) return;
+    // Filet de sécurité (et aperçu dans le navigateur, sans événements) : on relit l'avancement.
+    const t = setInterval(() => void refresh(), 1000);
+    return () => clearInterval(t);
+  }, [running, refresh]);
+  useEffect(() => {
+    if (!justInstalled) return;
+    const t = setTimeout(() => setJustInstalled(false), 15000);
+    return () => clearTimeout(t);
+  }, [justInstalled]);
+  const start = async () => {
+    setBusy(true);
+    try {
+      generation.current++;
+      apply(await api.vsInstall());
+      changed.current();
+    } catch (e) {
+      toast(errorText(e), "danger");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cancel = () => void api.vsInstallCancel().catch((e) => toast(errorText(e), "danger"));
+  return { install, running, busy, justInstalled, start, cancel };
+}
+
+function StatusBox({ warn, icon, title, children, actions }: { warn?: boolean; icon: ReactNode; title: string; children?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className={clsx("rounded-2xl p-3", warn ? "border border-amber-400/25 bg-amber-400/[0.07]" : "tile")}>
+      <p className="flex items-center gap-2 text-[14px] font-medium text-ink">
+        {icon}
+        {title}
+      </p>
+      {children && <div className="mt-1 text-[13px] leading-relaxed text-ink-2">{children}</div>}
+      {actions && <div className="mt-2.5 flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** État de VoiceStudio : prêt, installation, configuration à terminer, démarrage, pas lancé… avec les boutons utiles. */
 export function VsStatusLine({ catalog, loading, onReload }: { catalog: VsCatalog | null; loading: boolean; onReload: () => void }) {
+  const inst = useVsInstall(onReload);
+  const [opening, setOpening] = useState<"window" | "background" | null>(null);
   if (!catalog) {
     return (
       <p className="flex items-center gap-2 text-[14px] text-ink-3">
@@ -355,29 +442,184 @@ export function VsStatusLine({ catalog, loading, onReload }: { catalog: VsCatalo
       </div>
     );
   }
-  const title = st.state === "starting" ? "VoiceStudio démarre…" : st.state === "offline" ? "VoiceStudio n'est pas lancé" : "VoiceStudio ne répond pas correctement";
-  const body =
-    st.state === "offline"
-      ? "Ouvre l'application VoiceStudio sur ton ordinateur : MyIAStudio la trouve tout seul. Pas encore installée ? Elle est gratuite."
-      : st.message;
+  const app = st.app;
+  const i = inst.install;
+  const launch = async (how: "window" | "background") => {
+    setOpening(how);
+    try {
+      await (how === "window" ? api.vsOpenApp() : api.vsStartApp());
+      onReload();
+    } catch (e) {
+      toast(errorText(e), "danger");
+    } finally {
+      setOpening(null);
+    }
+  };
+  const retry = (
+    <Button size="sm" variant="ghost" loading={loading} onClick={onReload} icon={<RefreshCw className="size-3.5" />}>
+      Réessayer
+    </Button>
+  );
+  const openButton = (primary?: boolean) => (
+    <Button
+      size="sm"
+      variant={primary ? "primary" : "ghost"}
+      loading={opening === "window"}
+      onClick={() => void launch("window")}
+      icon={<AppWindow className="size-3.5" />}
+    >
+      Ouvrir VoiceStudio
+    </Button>
+  );
+  const startButton = (primary?: boolean) => (
+    <Button
+      size="sm"
+      variant={primary ? "primary" : "ghost"}
+      loading={opening === "background"}
+      onClick={() => void launch("background")}
+      icon={<Play className="size-3.5" />}
+    >
+      Démarrer VoiceStudio
+    </Button>
+  );
+
+  if (i && inst.running) {
+    const downloading = i.stage === "download";
+    const progress = downloading
+      ? i.total
+        ? `Téléchargement : ${megabytes(i.received)} sur ${megabytes(i.total)}`
+        : "Recherche de la dernière version…"
+      : "Installation sur ton ordinateur…";
+    return (
+      <StatusBox
+        icon={<Loader2 className="size-4 animate-spin text-accent" />}
+        title={`Installation de VoiceStudio${i.version ? ` ${i.version}` : ""}…`}
+        actions={
+          downloading && (
+            <Button size="sm" variant="ghost" onClick={inst.cancel} icon={<X className="size-3.5" />}>
+              Annuler
+            </Button>
+          )
+        }
+      >
+        <p>{progress}</p>
+        <div className="mt-2">
+          <Progress value={downloading ? (i.total ? i.received / i.total : 0) : 1} active />
+        </div>
+      </StatusBox>
+    );
+  }
+  if (app && !app.installed && inst.justInstalled) {
+    return (
+      <StatusBox icon={<Loader2 className="size-4 animate-spin text-accent" />} title="VoiceStudio est installé">
+        {i?.message}
+      </StatusBox>
+    );
+  }
+  if (app?.unsupported) {
+    return (
+      <StatusBox warn icon={<AlertTriangle className="size-4 text-amber-300" />} title="VoiceStudio ne peut pas fonctionner sur cet ordinateur">
+        {app.unsupported}
+      </StatusBox>
+    );
+  }
+  if (app && !app.installed) {
+    const failed = i?.stage === "error" ? i.message : null;
+    return (
+      <StatusBox
+        icon={<Download className="size-4 text-accent" />}
+        title="VoiceStudio n'est pas encore installé"
+        actions={
+          <>
+            <Button size="sm" variant="primary" loading={inst.busy} onClick={() => void inst.start()} icon={<Download className="size-3.5" />}>
+              {failed ? "Réessayer l'installation" : "Installer VoiceStudio"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void api.openUrl(VS_DOWNLOAD)} icon={<Globe className="size-3.5" />}>
+              Site de VoiceStudio
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Il est gratuit. MyIAStudio télécharge la dernière version officielle, vérifie le fichier et l'installe pour toi. Ensuite, VoiceStudio démarre tout seul quand tu
+          en as besoin.
+        </p>
+        {failed && <p className="mt-1.5 text-red-300">L'installation n'a pas abouti : {failed}</p>}
+      </StatusBox>
+    );
+  }
+  if (st.state === "setup") {
+    return (
+      <StatusBox
+        warn
+        icon={<Settings2 className="size-4 text-amber-300" />}
+        title="Termine la configuration de VoiceStudio"
+        actions={
+          <>
+            {openButton(true)}
+            {retry}
+          </>
+        }
+      >
+        {st.message}
+      </StatusBox>
+    );
+  }
+  if (st.state === "starting") {
+    return (
+      <StatusBox
+        warn
+        icon={<Loader2 className="size-4 animate-spin text-amber-300" />}
+        title="VoiceStudio démarre…"
+        actions={
+          <>
+            {retry}
+            {app?.installed && openButton()}
+          </>
+        }
+      >
+        {st.message}
+      </StatusBox>
+    );
+  }
+  if (app && st.state === "offline") {
+    // Démarrage automatique coupé : on propose de le démarrer ; sinon il n'a pas réussi tout seul, sa fenêtre dira pourquoi.
+    const manual = !app.autoStart;
+    return (
+      <StatusBox
+        warn
+        icon={<AlertTriangle className="size-4 text-amber-300" />}
+        title="VoiceStudio n'est pas lancé"
+        actions={
+          <>
+            {manual ? startButton(true) : openButton(true)}
+            {manual ? openButton() : startButton()}
+            {retry}
+          </>
+        }
+      >
+        {st.message}
+        {manual && " Pour ne plus y penser, active « Démarrer VoiceStudio tout seul » dans « Paramètres → Voix → Plus de réglages »."}
+      </StatusBox>
+    );
+  }
+  // Erreur, ou VoiceStudio sur un autre ordinateur qui ne répond pas.
   return (
-    <div className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] p-3">
-      <p className="flex items-center gap-2 text-[14px] font-medium text-ink">
-        {st.state === "starting" ? <Loader2 className="size-4 animate-spin text-amber-300" /> : <AlertTriangle className="size-4 text-amber-300" />}
-        {title}
-      </p>
-      {body && <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{body}</p>}
-      <div className="mt-2.5 flex flex-wrap gap-2">
-        <Button size="sm" loading={loading} onClick={onReload} icon={<RefreshCw className="size-3.5" />}>
-          Réessayer
-        </Button>
-        {st.state !== "starting" && (
-          <Button size="sm" variant="ghost" onClick={() => void api.openUrl(VS_DOWNLOAD)} icon={<Download className="size-3.5" />}>
-            Télécharger VoiceStudio
-          </Button>
-        )}
-      </div>
-    </div>
+    <StatusBox
+      warn
+      icon={<AlertTriangle className="size-4 text-amber-300" />}
+      title={st.state === "offline" ? "VoiceStudio ne répond pas" : "VoiceStudio ne répond pas correctement"}
+      actions={
+        <>
+          {retry}
+          {app?.installed && openButton()}
+        </>
+      }
+    >
+      {st.state === "offline" && !app
+        ? `Aucune réponse à l'adresse ${st.url}. Vérifie que VoiceStudio est lancé sur l'autre ordinateur, avec l'accès à distance activé.`
+        : st.message}
+    </StatusBox>
   );
 }
 
@@ -890,7 +1132,7 @@ function ManageDialog({
 
 // ───────────────────────────── Plus de réglages ─────────────────────────────
 
-/** Vitesse, voix de secours, adresse et clé d'accès (VoiceStudio sur un autre ordinateur). */
+/** Vitesse, démarrage automatique, voix de secours, adresse et clé d'accès (VoiceStudio sur un autre ordinateur). */
 export function VsMore({
   voice,
   vs,
@@ -947,6 +1189,14 @@ export function VsMore({
           <Field label="Vitesse de la voix">
             <Slider value={voice.speed} min={0.7} max={1.3} step={0.05} format={(x) => `×${x.toFixed(2)}`} onChange={(speed) => onVoice({ ...voice, speed })} />
           </Field>
+          {!remote && (
+            <Toggle
+              checked={vs.autoStart}
+              onChange={(autoStart) => onVs({ ...vs, autoStart })}
+              label="Démarrer VoiceStudio tout seul"
+              hint="Quand MyIAStudio a besoin d'une voix, il lance VoiceStudio en arrière-plan, sans fenêtre. VoiceStudio s'arrête de lui-même après 10 minutes sans travail."
+            />
+          )}
           <div className="grid gap-3">
             <Toggle
               checked={vs.fallback}

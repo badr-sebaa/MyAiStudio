@@ -40,6 +40,8 @@ export interface VoiceStudioSettings {
   fallback: boolean;
   fallbackVoiceId: string;
   fallbackVoiceName: string;
+  /** Démarre l'application VoiceStudio en arrière-plan quand MyIAStudio en a besoin. */
+  autoStart: boolean;
 }
 
 export interface SubtitleSettings {
@@ -103,6 +105,8 @@ export interface AppSettings {
   publishing: PublishingSettings;
   oauth: OAuthApps;
   minimizeToTray: boolean;
+  /** Mode gratuit : seulement des services gratuits ou inclus dans un forfait. */
+  freeOnly: boolean;
 }
 
 export interface ProjectConfig {
@@ -357,11 +361,31 @@ export interface ApprovedVideo extends Project {
 // ───────────────────────────── VoiceStudio ─────────────────────────────
 
 export interface VsStatus {
-  state: "ready" | "starting" | "offline" | "error";
+  /** setup : VoiceStudio installé, première configuration à faire dans sa fenêtre. */
+  state: "ready" | "starting" | "setup" | "offline" | "error";
   url: string;
   version: string | null;
   engine: string | null;
   device: string | null;
+  message: string | null;
+  /** L'application sur cet ordinateur (absent pour un VoiceStudio sur un autre ordinateur). */
+  app: VsAppInfo | null;
+}
+
+export interface VsAppInfo {
+  installed: boolean;
+  /** Pourquoi VoiceStudio ne peut pas tourner ici (Mac Intel…). */
+  unsupported: string | null;
+  autoStart: boolean;
+  installing: boolean;
+}
+
+/** Installation de VoiceStudio par MyIAStudio. */
+export interface VsInstall {
+  stage: "download" | "install" | "done" | "error" | "cancelled";
+  version: string;
+  received: number;
+  total: number;
   message: string | null;
 }
 

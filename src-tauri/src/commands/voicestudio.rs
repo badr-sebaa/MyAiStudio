@@ -9,6 +9,7 @@ use crate::error::AppResult;
 use crate::providers::voicestudio::dub::{self, DubRequest};
 use crate::providers::voicestudio::jobs::{self, BookRequest, Job};
 use crate::providers::voicestudio::tools::{self, BookImport, BookPlan, FileTranscript, Output, SfxStatus, SpeakRequest, Take, TranscribeOptions};
+use crate::providers::voicestudio::app::{self, Install};
 use crate::providers::voicestudio::{self, ArchetypePage, ArchetypeQuery, Catalog, DesignChoice, Status, Voice};
 use crate::settings::VoiceSettings;
 use std::path::Path;
@@ -17,6 +18,36 @@ use tauri::ipc::Response;
 #[tauri::command]
 pub async fn voicestudio_status(state: St<'_>) -> AppResult<Status> {
     Ok(voicestudio::status(&state).await)
+}
+
+/// Installe la dernière version de VoiceStudio ; l'avancement arrive par l'événement « voicestudio-install ».
+#[tauri::command]
+pub async fn voicestudio_install(state: St<'_>) -> AppResult<Install> {
+    app::start_install(state.inner())
+}
+
+#[tauri::command]
+pub async fn voicestudio_install_cancel() -> AppResult<()> {
+    app::cancel_install();
+    Ok(())
+}
+
+/// Installation en cours ou dernière terminée (pour une page ouverte en cours de route).
+#[tauri::command]
+pub async fn voicestudio_install_state() -> AppResult<Option<Install>> {
+    Ok(app::install_state())
+}
+
+/// Ouvre VoiceStudio avec sa fenêtre (première configuration, réglages, problème à voir).
+#[tauri::command]
+pub async fn voicestudio_open() -> AppResult<()> {
+    voicestudio::open_app(true)
+}
+
+/// Démarre VoiceStudio en arrière-plan tout de suite (bouton « Démarrer VoiceStudio »).
+#[tauri::command]
+pub async fn voicestudio_start() -> AppResult<()> {
+    voicestudio::open_app(false)
 }
 
 /// État, moteurs et voix enregistrées (jamais d'erreur : l'état explique ce qui ne va pas).

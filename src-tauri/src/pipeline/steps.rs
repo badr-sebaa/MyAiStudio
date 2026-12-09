@@ -8,7 +8,7 @@ use crate::media::subtitles::{self, Cue, Overlay};
 use crate::models::{self, Project, Scene};
 use crate::providers::elevenlabs::TtsOutput;
 use crate::providers::{elevenlabs, openai, visuals, voicestudio, Word};
-use crate::settings::VoiceSettings;
+use crate::settings::{ProjectConfig, VoiceSettings};
 use futures_util::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -69,10 +69,15 @@ async fn pick_tts(ctx: &Ctx, project: &Project) -> AppResult<Tts> {
     let core = ctx.core();
     let v = &project.config.voice;
     match v.provider.as_str() {
+        "openai" if crate::free::active(core) => Err(AppError::Msg(
+            "Mode gratuit : la voix OpenAI est facturée à l'usage. Choisis ElevenLabs (crédits de ton forfait) ou \
+             VoiceStudio (gratuit) dans « Paramètres » → Voix, puis relance la vidéo."
+                .into(),
+        )),
         "openai" => Ok(Tts::OpenAi),
         "voicestudio" => {
-            // VoiceStudio qui démarre : on patiente un peu (chargement des modèles).
-            let wait = voicestudio::connect(core, Duration::from_secs(180), |msg| ctx.step("voice", "running", 0.0, Some(msg)));
+            // VoiceStudio démarré pour l'occasion, ou qui charge ses modèles : on patiente un peu.
+            let wait = voicestudio::connect(core, Duration::from_secs(300), |msg| ctx.step("voice", "running", 0.0, Some(msg)));
             let found = tokio::select! {
                 r = wait => r,
                 _ = ctx.cancel.cancelled() => return Err(AppError::Cancelled),
@@ -99,7 +104,7 @@ async fn pick_tts(ctx: &Ctx, project: &Project) -> AppResult<Tts> {
                         "warn",
                         format!(
                             "{why} Voix de secours ElevenLabs « {} » utilisée pour cette vidéo. \
-                             Pour reprendre ta voix VoiceStudio : lance VoiceStudio, puis refais la voix.",
+                             Pour reprendre ta voix VoiceStudio, refais la voix une fois VoiceStudio prêt.",
                             backup.voice_name
                         ),
                     );
@@ -215,9 +220,24 @@ pub async fn visuals(ctx: &Ctx, project: &Project) -> AppResult<()> {
         ctx.step("visuals", "done", 1.0, Some("Visuels déjà générés"));
         return Ok(());
     }
-    let cfg = &project.config;
-    let label = visuals::PROVIDERS.iter().find(|p| p.0 == cfg.visuals.provider).map(|p| p.1).unwrap_or("?");
-    ctx.log("info", format!("Visuels : {label} {}", cfg.visuals.model));
+    let label_of = |id: &str| visuals::PROVIDERS.iter().find(|p| p.0 == id).map(|p| p.1).unwrap_or("?");
+    // Mode gratuit : un fournisseur payant (ancien projet, style) cède la place à Pexels ou au dossier de médias.
+    let free_cfg = match crate::free::visuals_for(core, &project.config.visuals, label_of(&project.config.visuals.provider))? {
+        Some(visuals) => {
+            ctx.log(
+                "warn",
+                format!(
+                    "Mode gratuit : « {} » est payant à l'usage, « {} » à la place.",
+                    label_of(&project.config.visuals.provider),
+                    label_of(&visuals.provider)
+                ),
+            );
+            Some(ProjectConfig { visuals, ..project.config.clone() })
+        }
+        None => None,
+    };
+    let cfg = free_cfg.as_ref().unwrap_or(&project.config);
+    ctx.log("info", format!("Visuels : {} {}", label_of(&cfg.visuals.provider), cfg.visuals.model));
     let dir = Path::new(&project.dir).join("scenes");
     std::fs::create_dir_all(&dir)?;
     // Évite de réutiliser deux fois le même média de banque d'images / dossier local.
@@ -336,7 +356,11 @@ pub async fn subtitles(ctx: &Ctx, project: &Project) -> AppResult<()> {
         acc += s.audio_duration.unwrap_or(0.0);
     }
     // Une voix OpenAI n'a pas d'horodatage par mot : Whisper le retrouve (même clé OpenAI).
-    let source = if cfg.source == "alignment" && project.config.voice.provider == "openai" { "whisper" } else { cfg.source.as_str() };
+    let mut source = if cfg.source == "alignment" && project.config.voice.provider == "openai" { "whisper" } else { cfg.source.as_str() };
+    if !crate::free::subtitles_ok(source) && crate::free::active(core) {
+        ctx.log("warn", "Mode gratuit : sous-titres synchronisés sur la voix (gratuit) au lieu d'une transcription payante.");
+        source = "alignment";
+    }
     let words: Vec<Word> = match source {
         "whisper" | "scribe" | "voicestudio" => {
             let voice = concat_voice(ctx, project, &scenes).await?;

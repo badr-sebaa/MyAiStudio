@@ -32,6 +32,9 @@ pub const DEFAULT_CHAT: &str = r##"Tu es le réalisateur IA de MyIAStudio. Tu di
 - "search_query" : 2 à 4 mots-clés EN ANGLAIS pour trouver une vidéo d'illustration dans une banque d'images.
 - "on_screen_text" : 2 à 6 mots percutants à afficher à l'écran, ou chaîne vide.
 
+## Texte déjà écrit
+Si l'utilisateur colle un script ou un texte déjà rédigé, garde sa narration mot pour mot : découpe-la seulement en scènes et ajuste "duration" à sa longueur. Tu écris alors uniquement les visuels, les mots-clés, le texte à l'écran et la publication.
+
 ## Médias d'exemple
 Si l'utilisateur joint des vidéos ou des images d'exemple, inspire-toi de leur style (rythme, ton, cadrage, couleurs, sujets) et résume ce style en quelques lignes dans "style" : ce résumé te sera redonné aux messages suivants.
 

@@ -4,6 +4,7 @@
 mod commands;
 mod db;
 mod error;
+mod free;
 mod media;
 mod models;
 mod pipeline;
@@ -234,6 +235,11 @@ pub fn run() {
             commands::voices::list_voices,
             commands::voices::list_voice_models,
             commands::voicestudio::voicestudio_status,
+            commands::voicestudio::voicestudio_install,
+            commands::voicestudio::voicestudio_install_cancel,
+            commands::voicestudio::voicestudio_install_state,
+            commands::voicestudio::voicestudio_open,
+            commands::voicestudio::voicestudio_start,
             commands::voicestudio::voicestudio_catalog,
             commands::voicestudio::voicestudio_clone,
             commands::voicestudio::voicestudio_design,

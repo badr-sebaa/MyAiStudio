@@ -12,6 +12,7 @@ const API: &str = "https://api.anthropic.com/v1";
 const VERSION: &str = "2023-06-01";
 
 pub async fn generate(core: &Core, model: &str, req: &LlmRequest) -> AppResult<String> {
+    crate::free::guard(core, "Claude (API Anthropic)")?;
     let key = core.require_secret("anthropic", "Anthropic (Claude)")?;
     let mut content: Vec<Value> = Vec::new();
     for p in &req.parts {
